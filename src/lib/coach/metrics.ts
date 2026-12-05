@@ -1,6 +1,6 @@
 import { clamp, median, stdev } from "../audio/signal";
 import { drillById, type Drill, type DrillId } from "../drills";
-import { alignScript, findFillers, originalWord, scoreWarmth, tokenize } from "./text";
+import { alignScript, findFillers, originalWord, scoreWarmth, tokenize, WARMTH_MIN_WORDS } from "./text";
 
 export type Sample = {
   t: number;
@@ -81,8 +81,11 @@ export function deriveLive(input: {
   drill: Drill;
   pinnedLevel: number | null;
   script?: string | null;
+  transcriptInterrupted?: boolean;
 }): LiveSnapshot {
-  const { samples, words, transcript, drill, pinnedLevel } = input;
+  const { samples, drill, pinnedLevel } = input;
+  const words = input.transcriptInterrupted ? [] : input.words;
+  const transcript = input.transcriptInterrupted ? "" : input.transcript;
   const script = activeScript(drill, input.script);
   const last = samples[samples.length - 1];
   const elapsedMs = last?.t ?? 0;
@@ -166,7 +169,7 @@ export function deriveLive(input: {
     lastJumpAgeMs,
     edge,
     warmth: warmthReport?.score ?? null,
-    scriptScore: alignment?.score ?? null,
+    scriptScore: alignment == null ? null : Math.round(alignment.fidelity * 100),
     scriptMiss,
     definiteFillers: definite.length,
     lastFiller: definite.length ? definite[definite.length - 1].word : null,
@@ -188,9 +191,11 @@ export function reviewSession(input: {
   drill: Drill;
   pinnedLevel: number | null;
   script?: string | null;
+  transcriptInterrupted?: boolean;
 }): Review {
   const live = deriveLive(input);
-  const { drill, transcript, samples } = input;
+  const { drill, samples } = input;
+  const transcript = input.transcriptInterrupted ? "" : input.transcript;
   const script = activeScript(drill, input.script);
   const speechDb = samples.filter((sample) => sample.speaking).map((sample) => sample.dbfs);
   const insufficient = live.speechMs < 2500;
@@ -209,23 +214,29 @@ export function reviewSession(input: {
     : scoreLoudness(sd, live.snrDb, clipRate, trails.count);
   const control = insufficient ? null : scoreControl(live.rashJumps);
   const pace =
-    insufficient || live.paceWpm == null
+    insufficient || live.paceWpm == null || live.paceSource !== "words"
       ? null
       : scorePace(live.paceWpm, drill.paceBand, live.longestRunMs);
   const melody =
     insufficient || live.melodySpread == null || live.melodyLabel === "listening"
       ? null
       : scoreMelody(live.melodyLabel);
-  const faithfulPrefix =
-    alignment != null && alignment.fidelity >= 0.95 && alignment.firstMiss == null;
-  const articulation = insufficient
+  const incompleteScript = alignment != null && alignment.coverage < 1;
+  const scriptMiss = live.scriptMiss;
+  const dictionDetail = alignment == null
+    ? "Diction needs enough recognized words to compare with the script."
+    : `The transcript reached ${Math.round(alignment.coverage * 100)}% of the script. ${Math.round(alignment.fidelity * 100)}% of the compared words matched.${
+        scriptMiss ? ` First difference near “${scriptMiss}”.` : ""
+      }`;
+  const articulation = insufficient || incompleteScript
     ? null
-    : alignment
-      ? faithfulPrefix
-        ? Math.max(alignment.score, 90)
-        : alignment.score
+    : drill.scoreScript
+      ? (alignment?.score ?? null)
       : live.edge;
   const warmthScore = insufficient ? null : (warmth?.score ?? null);
+  const warmthDetail = warmth == null
+    ? `Warmth needs at least ${WARMTH_MIN_WORDS} recognized words to look for acknowledgement, questions, and blame.`
+    : warmth.notes[0] ?? "The transcript was checked for acknowledgement, questions, and blame.";
 
   const dimensions: DimensionScore[] = [
     {
@@ -254,10 +265,10 @@ export function reviewSession(input: {
       score: pace,
       detail:
         live.paceWpm == null
-          ? "Pace needs either a transcript or a longer stretch of voice."
+          ? "Word pace needs more recognized words. A longer stretch of voice can give a rhythm estimate."
           : live.paceSource === "words"
-            ? `${Math.round(live.paceWpm)} words a minute, from the words we heard. This drill wants ${drill.paceBand[0]}–${drill.paceBand[1]}.`
-            : `About ${Math.round(live.paceWpm)} words a minute, estimated from the rhythm because there is no transcript.`,
+            ? `${Math.round(live.paceWpm)} recognized words a minute. This drill aims for ${drill.paceBand[0]}–${drill.paceBand[1]}.`
+            : `About ${Math.round(live.paceWpm)} words a minute, estimated from rhythm. The pace score needs recognized words.`,
     },
     {
       id: "melody",
@@ -272,42 +283,30 @@ export function reviewSession(input: {
       id: "articulation",
       label: "Articulation",
       score: articulation,
-      detail: alignment
-        ? `You covered ${Math.round(alignment.coverage * 100)}% of the script, and ${Math.round(alignment.fidelity * 100)}% of what you attempted matched.${
-            alignment.firstMiss
-              ? ` First miss: “${originalWord(script, alignment.firstMiss)}”.`
-              : ""
-          }`
+      detail: drill.scoreScript
+        ? dictionDetail
         : live.edge == null
           ? "Consonant energy needs a little more voice."
-          : `Consonant energy reads ${live.edge}. Same microphone, higher means the ends of words are more present.`,
+          : `Consonant energy reads ${live.edge}. Compare it on the same microphone.`,
     },
     {
       id: "warmth",
       label: "Warmth",
       score: warmthScore,
-      detail:
-        warmth == null
-          ? "Warmth is read from the words. A few more sentences and it can be scored."
-          : warmth.notes[0] ?? "The wording was measured for acknowledgement, questions, and blame.",
+      detail: warmthDetail,
     },
   ];
 
-  const overall = insufficient ? null : weightedOverall(dimensions, drill);
-  const focus = lowestWeighted(dimensions, drill);
-  const scriptMiss = alignment?.firstMiss ? originalWord(script, alignment.firstMiss) : null;
-  const headline = insufficient
-    ? "Too short to coach. Speak for a few full sentences, then stop and read the notes."
-    : focus == null || (focus.score ?? 0) >= 82
-      ? "That was controlled. Same level, same pace — the notes below are the small things."
-      : headlineFor(focus.id, drill, {
-          wpm: live.paceWpm,
-          melodyLabel: live.melodyLabel,
-          scriptMiss,
-          faithfulPrefix,
-        });
-
-  const nextDrillId = insufficient ? drill.id : nextDrill(drill.id, dimensions, drill);
+  const missingWords = (drill.scoreScript && alignment == null)
+    || (drill.id === "warmth" && warmth == null)
+    || (drill.id === "unrush" && pace == null);
+  const retry = retryAdvice({ insufficient, clipRate, missingWords, incompleteScript, drill, live });
+  const overall = retry == null ? weightedOverall(dimensions, drill) : null;
+  const focus = coachingFocus(dimensions, drill);
+  const headline = retry?.headline ?? (focus
+    ? headlineFor(focus.id, drill, live, warmth?.harsh[0])
+    : "The measured signals were steady. Keep the same volume through the ends of your sentences.");
+  const nextDrillId = retry ? drill.id : focus ? DRILL_FOR[focus.id] : nextDrill(drill.id);
   const notes = insufficient
     ? ["Give the microphone one clean breath of quiet, then speak the whole passage."]
     : buildNotes({
@@ -329,13 +328,11 @@ export function reviewSession(input: {
     speechMs: live.speechMs,
     headline,
     nextDrillId,
-    nextReason: insufficient
-      ? "Stay with this drill once the pass is long enough to hear."
-      : reasonForNext(drill.id, nextDrillId, dimensions),
+    nextReason: retry?.reason ?? reasonForNext(drill.id, nextDrillId, focus),
     notes,
     overall,
     dimensions,
-    transcript: transcript.trim(),
+    transcript: input.transcript.trim(),
     insufficient,
   };
 }
@@ -599,50 +596,102 @@ function weightedOverall(dimensions: DimensionScore[], drill: Drill): number | n
   return Math.round(total / weight);
 }
 
-function lowestWeighted(dimensions: DimensionScore[], drill: Drill): DimensionScore | null {
-  let worst: DimensionScore | null = null;
+function coachingFocus(dimensions: DimensionScore[], drill: Drill): DimensionScore | null {
+  let focus: DimensionScore | null = null;
+  let largestLoss = 0;
   for (const dimension of dimensions) {
-    if (drill.weights[dimension.id] <= 0 || dimension.score == null) continue;
-    if (!worst || dimension.score < (worst.score ?? 100)) worst = dimension;
+    if (dimension.score == null) continue;
+    const loss = drill.weights[dimension.id] * (82 - dimension.score);
+    if (loss > largestLoss) {
+      largestLoss = loss;
+      focus = dimension;
+    }
   }
-  return worst;
+  return focus;
+}
+
+function retryAdvice(input: {
+  insufficient: boolean;
+  clipRate: number;
+  missingWords: boolean;
+  incompleteScript: boolean;
+  drill: Drill;
+  live: LiveSnapshot;
+}): { headline: string; reason: string } | null {
+  const { insufficient, clipRate, missingWords, incompleteScript, drill, live } = input;
+  if (insufficient) {
+    return {
+      headline: "Too little speech for a review. Try a few full sentences.",
+      reason: "Repeat this drill to give the microphone a longer sample.",
+    };
+  }
+  if (clipRate > 0.03) {
+    return {
+      headline: "The microphone clipped. Move back a little or lower the microphone gain.",
+      reason: "Repeat this drill to check the new microphone level.",
+    };
+  }
+  if (missingWords) {
+    const headline = drill.id === "unrush" && live.paceSource === "rhythm" && live.paceWpm != null
+      ? `The rhythm suggests about ${Math.round(live.paceWpm)} words a minute. A pace score needs more recognized words.`
+      : `${drill.name} needs more recognized words for a score.`;
+    return {
+      headline,
+      reason: "Enable transcription and try this drill again for a word-based score. Choose Level for a scored microphone-only pass.",
+    };
+  }
+  if (incompleteScript) {
+    const headline = live.scriptMiss
+      ? `The transcript reached part of the script. Check the first difference near “${live.scriptMiss}”.`
+      : live.scriptScore === 100
+        ? "The opening matched the script in the transcript."
+        : "The transcript reached part of the script. Compare the words before you try again.";
+    return {
+      headline,
+      reason: "Read the full passage on the next pass for a Diction score.",
+    };
+  }
+  return null;
 }
 
 function headlineFor(
   id: DimensionScore["id"],
   drill: Drill,
-  ctx: { wpm: number | null; melodyLabel: MelodyLabel; scriptMiss: string | null; faithfulPrefix: boolean },
+  live: LiveSnapshot,
+  harshPhrase?: string,
 ): string {
   switch (id) {
     case "loudness":
+      if (live.snrDb != null && live.snrDb < 14) {
+        return "Your voice was close to the room noise. Move closer to the microphone or try a quieter spot.";
+      }
       return "The volume wandered. Choose a level on the first sentence and keep it through the last word.";
     case "control":
-      return "The delivery jumped. Start each phrase at the volume you mean to finish it — that spike is what sounds rash.";
+      return "The volume jumped. Start each phrase at the volume you want to keep.";
     case "pace":
-      if ((ctx.wpm ?? 0) > drill.paceBand[1]) {
-        return "You are rushing. Finish the sentence, then leave a silence long enough for someone to nod.";
+      if ((live.paceWpm ?? 0) > drill.paceBand[1]) {
+        return "The recognized words ran fast. Take the next phrase a little more slowly.";
       }
-      if (ctx.wpm != null && ctx.wpm < drill.paceBand[0]) {
-        return "The pace is dragging. Move through the phrase, and save the pause for the end of the idea.";
+      if (live.paceWpm != null && live.paceWpm < drill.paceBand[0]) {
+        return "The recognized words came slowly. Try saying a whole thought before pausing.";
       }
       return "The words ran on without a breath. Put the silence where the sentence ends.";
     case "melody":
-      if (ctx.melodyLabel === "scattered" || ctx.melodyLabel === "lively") {
-        return "The melody is moving without a destination. Let one important word rise, and let the others sit.";
+      if (live.melodyLabel === "scattered") {
+        return "The pitch moved over a wide range. Try lifting just one important word.";
       }
-      return "The pitch stayed in one place. Lift the word you want them to remember.";
+      return "The pitch moved over a narrow range. Lift the word you want them to remember.";
     case "articulation":
-      if (ctx.faithfulPrefix) {
-        return "What you read matched the script. Continue through the rest of the passage.";
+      if (drill.scoreScript) {
+        return live.scriptMiss
+          ? `The transcript differed from the script near “${live.scriptMiss}”. Compare that phrase and try it again.`
+          : "The transcript differed from the script. Compare the words and read the passage again.";
       }
-      if (ctx.scriptMiss) {
-        return `“${ctx.scriptMiss}” did not come through. Finish the ending of the word before you leave it.`;
-      }
-      return "The edges of the words are falling away. Land the last consonant, then move on.";
+      return "Consonant energy was low on this microphone. Try landing the final consonant and compare another pass.";
     case "warmth":
-      return "The language stayed on your side of the table. Give one sentence to what they felt, then one to what happens next.";
-    default:
-      return "That was controlled. Keep this level and this pace.";
+      return harshPhrase
+        ? `The transcript includes “${harshPhrase}”. Try naming what happened without assigning blame.`
+        : "Try acknowledging what the other person is facing, then name one concrete next step.";
   }
 }
 
@@ -655,21 +704,16 @@ const DRILL_FOR: Record<DimensionScore["id"], DrillId> = {
   warmth: "warmth",
 };
 
-function nextDrill(current: DrillId, dimensions: DimensionScore[], drill: Drill): DrillId {
-  const focus = lowestWeighted(dimensions, drill);
-  if (focus && (focus.score ?? 100) < 82) return DRILL_FOR[focus.id];
+function nextDrill(current: DrillId): DrillId {
   const order: DrillId[] = ["level", "unrush", "diction", "warmth", "open"];
   return order[(order.indexOf(current) + 1) % order.length];
 }
 
-function reasonForNext(current: DrillId, next: DrillId, dimensions: DimensionScore[]): string {
+function reasonForNext(current: DrillId, next: DrillId, focus: DimensionScore | null): string {
   const drill = drillById(current);
-  const focus = lowestWeighted(dimensions, drill);
   if (next === current) return "Stay with this drill and change only the note above.";
-  if (focus && DRILL_FOR[focus.id] === next && (focus.score ?? 100) < 82) {
-    return `${focus.label} was the unsteady part. ${drillById(next).name} is the pass for it.`;
-  }
-  return `You have a baseline for ${drill.name}. ${drillById(next).name} is the next skill.`;
+  if (focus) return `Try ${drillById(next).name} to work on ${focus.label.toLowerCase()}.`;
+  return `You have a baseline for ${drill.name}. Try ${drillById(next).name} next.`;
 }
 
 function buildNotes(input: {
@@ -687,7 +731,7 @@ function buildNotes(input: {
   const notes: string[] = [];
   if (input.jumps > 0) {
     notes.push(
-      `${input.jumps} rash jump${input.jumps === 1 ? "" : "s"} in loudness. Those spikes are what make a voice sound impatient.`,
+      `${input.jumps} rash jump${input.jumps === 1 ? "" : "s"} in loudness. Start the next phrase at the volume you want to keep.`,
     );
   }
   if (input.fillers.length > 0) {
@@ -705,7 +749,7 @@ function buildNotes(input: {
     notes.push(`Pitch moved about ${input.spread.toFixed(1)} semitones.`);
   }
   if (input.scriptMiss) {
-    notes.push(`“${input.scriptMiss}” was the first word that did not match the script.`);
+    notes.push(`The first difference between the transcript and script was near “${input.scriptMiss}”.`);
   }
   if (input.trails > 0) {
     notes.push(
@@ -713,7 +757,7 @@ function buildNotes(input: {
     );
   }
   if (input.snr != null && input.snr < 14) {
-    notes.push("You stayed close to the noise floor. A little more air will carry the words.");
+    notes.push("Your voice was close to the room noise. Try a quieter spot or move closer to the microphone.");
   }
   if (input.warmthNote) notes.push(input.warmthNote);
   return notes.slice(0, 3);

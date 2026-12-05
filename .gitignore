@@ -12,6 +12,10 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # next.js
 /.next/
@@ -19,6 +23,10 @@
 
 # production
 /build
+
+# agent handoff and audit artifacts (not source)
+/outputs/
+/work/
 
 # misc
 .DS_Store

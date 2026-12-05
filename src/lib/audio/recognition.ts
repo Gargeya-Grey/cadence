@@ -1,4 +1,5 @@
 export type RecognitionHandle = {
+  finish: (onComplete: () => void) => void;
   stop: () => void;
 };
 
@@ -47,20 +48,27 @@ export function startRecognition(handlers: {
   onFinal: (text: string) => void;
   onInterim: (text: string) => void;
   onStatus: (message: string | null) => void;
-}): RecognitionHandle | null {
+}, language = "en-US"): RecognitionHandle | null {
   const Ctor = getCtor();
   if (!Ctor) return null;
 
-  const session = new Ctor();
+  let session: RecognitionSession;
+  try {
+    session = new Ctor();
+  } catch {
+    handlers.onStatus("Transcription is unavailable. Acoustic coaching is still running.");
+    return null;
+  }
   session.continuous = true;
   session.interimResults = true;
-  session.lang = "en-US";
+  session.lang = language;
 
   let live = true;
   let restarts = 0;
   let lastRestart = 0;
 
   session.onresult = (event) => {
+    if (!live) return;
     let interim = "";
     let finals = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -73,15 +81,14 @@ export function startRecognition(handlers: {
   };
 
   session.onerror = (event) => {
-    if (event.error === "aborted" || event.error === "no-speech") return;
+    if (!live || event.error === "no-speech") return;
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       live = false;
       handlers.onStatus("Transcription is blocked in this browser. Loudness, pace, and melody still run.");
       return;
     }
-    if (event.error === "network") {
-      handlers.onStatus("The transcript service did not answer. Acoustic coaching is still running.");
-    }
+    live = false;
+    handlers.onStatus("Transcription was interrupted. Acoustic coaching is still running.");
   };
 
   session.onend = () => {
@@ -99,6 +106,7 @@ export function startRecognition(handlers: {
       session.start();
     } catch {
       live = false;
+      handlers.onStatus("Transcription stopped. Acoustic coaching is still running.");
     }
   };
 
@@ -109,18 +117,40 @@ export function startRecognition(handlers: {
     return null;
   }
 
+  let deadline = 0;
+  function abort() {
+    live = false;
+    window.clearTimeout(deadline);
+    session.onend = null;
+    try {
+      session.abort();
+    } catch {
+      // Some engines already ended after a permission or network error.
+    }
+  }
+
   return {
-    stop() {
-      live = false;
+    stop: abort,
+    finish(onComplete) {
+      if (!live) {
+        abort();
+        onComplete();
+        return;
+      }
+      const complete = () => {
+        abort();
+        onComplete();
+      };
+      session.onend = complete;
+      deadline = window.setTimeout(() => {
+        handlers.onStatus("The speech service did not finish the transcript.");
+        complete();
+      }, 1200);
       try {
-        session.onend = null;
-        session.abort();
+        session.stop();
       } catch {
-        try {
-          session.stop();
-        } catch {
-          /* already stopped */
-        }
+        handlers.onStatus("The speech service did not finish the transcript.");
+        complete();
       }
     },
   };

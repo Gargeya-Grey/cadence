@@ -10,7 +10,7 @@ import {
   subscribeRecognition,
   type RecognitionHandle,
 } from "@/lib/audio/recognition";
-import { pickCue } from "@/lib/coach/cues";
+import { pickCue, rememberCue, shouldShowCue, type CueMemory } from "@/lib/coach/cues";
 import {
   blankLive,
   deriveLive,
@@ -25,14 +25,22 @@ import { DRILLS, drillById, type DrillId } from "@/lib/drills";
 import { makeExample } from "@/lib/example";
 import { spreadWords } from "@/lib/format";
 import { median } from "@/lib/audio/signal";
-import { saveSession } from "@/lib/storage";
+import { saveSession, writeHistory } from "@/lib/storage";
+import {
+  LANGUAGES,
+  languageSupportsWording,
+  setLanguage as persistLanguage,
+  getLanguageSnapshot,
+  getServerLanguageSnapshot,
+  subscribeLanguage,
+} from "@/lib/settings";
 
 export function useVoiceSession() {
   const [drillId, setDrillId] = useState<DrillId>("level");
   const [passageIndex, setPassageIndex] = useState(0);
   const [promptIndex, setPromptIndex] = useState(0);
   const [phase, setPhase] = useState<"ready" | "live" | "review">("ready");
-  const [transcriptOn, setTranscriptOn] = useState(true);
+  const [transcriptOn, setTranscriptOn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const canTranscribe = useSyncExternalStore(
@@ -46,9 +54,11 @@ export function useVoiceSession() {
   const [coach, setCoach] = useState("When you start, the note you need most will land here.");
   const [review, setReview] = useState<Review | null>(null);
   const [example, setExample] = useState(false);
+  const [inputEnded, setInputEnded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [saved, setSaved] = useState(false);
+  const language = useSyncExternalStore(subscribeLanguage, getLanguageSnapshot, getServerLanguageSnapshot);
 
   const drill = drillById(drillId);
   const passage = drill.passages.length ? drill.passages[passageIndex % drill.passages.length] : null;
@@ -58,17 +68,21 @@ export function useVoiceSession() {
   const samplesRef = useRef<Sample[]>([]);
   const wordsRef = useRef<TimedWord[]>([]);
   const transcriptRef = useRef("");
+  const transcriptInterrupted = useRef(false);
   const drillRef = useRef(drill);
   const scriptRef = useRef(script);
   const pinnedRef = useRef<number | null>(null);
   const engineRef = useRef<VoiceEngine | null>(null);
   const recognitionRef = useRef<RecognitionHandle | null>(null);
   const exampleTimer = useRef(0);
-  const cueRef = useRef<{ id: string; at: number; priority: number } | null>(null);
+  const cueRef = useRef<CueMemory | null>(null);
   const lastUi = useRef(0);
   const stopping = useRef(false);
   const mounted = useRef(true);
+  const generation = useRef(0);
   const arming = useRef(false);
+  const languageRef = useRef(language);
+  const [retryNote, setRetryNote] = useState<string | null>(null);
   const phaseRef = useRef(phase);
   const exampleRef = useRef(false);
   const finishRef = useRef<(fromExample: boolean) => void>(() => {});
@@ -76,14 +90,29 @@ export function useVoiceSession() {
   drillRef.current = drill;
   scriptRef.current = script;
   phaseRef.current = phase;
+  languageRef.current = language;
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      generation.current += 1;
       window.clearInterval(exampleTimer.current);
       engineRef.current?.stop();
       recognitionRef.current?.stop();
+      engineRef.current = null;
+      recognitionRef.current = null;
+      arming.current = false;
+      if (phaseRef.current === "live") {
+        // Next can retain route state while its effects are disconnected.
+        phaseRef.current = "ready";
+        exampleRef.current = false;
+        resetBuffers();
+        setBusy(false);
+        setExample(false);
+        setPhase("ready");
+        setStatus("The previous pass ended when you left the practice room.");
+      }
     };
   }, []);
 
@@ -99,6 +128,7 @@ export function useVoiceSession() {
     samplesRef.current = [];
     wordsRef.current = [];
     transcriptRef.current = "";
+    transcriptInterrupted.current = false;
     pinnedRef.current = null;
     cueRef.current = null;
     lastUi.current = 0;
@@ -109,6 +139,7 @@ export function useVoiceSession() {
     setLive(blankLive());
     setReview(null);
     setSaved(false);
+    setInputEnded(false);
   }
 
   function publish(force = false) {
@@ -120,6 +151,7 @@ export function useVoiceSession() {
       samples: samplesRef.current,
       words: wordsRef.current,
       transcript: transcriptRef.current,
+      transcriptInterrupted: transcriptInterrupted.current,
       drill: drillRef.current,
       pinnedLevel: pinnedRef.current,
       script: scriptRef.current,
@@ -132,18 +164,13 @@ export function useVoiceSession() {
     }
     const cue = pickCue(snapshot, drillRef.current.id);
     if (!cue) return;
-    const last = cueRef.current;
-    if (last) {
-      const age = snapshot.elapsedMs - last.at;
-      if (last.id === cue.id && age < 7000) return;
-      if (cue.priority <= last.priority && age < 4500) return;
-    }
-    cueRef.current = { id: cue.id, at: snapshot.elapsedMs, priority: cue.priority };
+    if (!shouldShowCue(cueRef.current, cue, snapshot.elapsedMs)) return;
+    cueRef.current = rememberCue(cue, snapshot.elapsedMs);
     setCoach(cue.text);
   }
 
   function appendFinal(text: string) {
-    if (stopping.current || phaseRef.current !== "live") return;
+    if (!mounted.current || phaseRef.current !== "live") return;
     const tokens = tokenize(text);
     if (tokens.length === 0) return;
     const at = samplesRef.current[samplesRef.current.length - 1]?.t ?? 0;
@@ -155,40 +182,70 @@ export function useVoiceSession() {
 
   function finish(fromExample: boolean) {
     if (stopping.current) return;
+    if (arming.current) {
+      arming.current = false;
+      engineRef.current?.stop();
+      engineRef.current = null;
+      setBusy(false);
+      setPhase("ready");
+      phaseRef.current = "ready";
+      setCoach("Microphone request canceled. Start again when you are ready.");
+      return;
+    }
     stopping.current = true;
     window.clearInterval(exampleTimer.current);
     engineRef.current?.stop();
     engineRef.current = null;
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
+    const recognizer = recognitionRef.current;
+    if (recognizer) {
+      setCoach("Finishing the transcript.");
+      recognizer.finish(() => {
+        if (!mounted.current || recognitionRef.current !== recognizer) return;
+        recognitionRef.current = null;
+        showReview(fromExample);
+      });
+    } else {
+      showReview(fromExample);
+    }
+  }
+
+  async function showReview(fromExample: boolean) {
+    const passGeneration = generation.current;
     const result = reviewSession({
       samples: samplesRef.current,
       words: wordsRef.current,
       transcript: transcriptRef.current,
+      transcriptInterrupted: transcriptInterrupted.current,
       drill: drillRef.current,
       pinnedLevel: pinnedRef.current,
       script: scriptRef.current,
     });
+    const interrupted = transcriptInterrupted.current;
     if (!fromExample && !result.insufficient) {
       try {
-        saveSession({
+        await writeHistory(() => saveSession({
           id: crypto.randomUUID(),
-          drillId: drillRef.current.id,
+          scoringVersion: 2,
+          transcriptInterrupted: interrupted,
+          drillId: result.drillId,
           createdAt: new Date().toISOString(),
           durationMs: result.durationMs,
           overall: result.overall,
           headline: result.headline,
           transcript: result.transcript,
           dimensions: result.dimensions.map(({ id, label, score }) => ({ id, label, score })),
-        });
+        }));
+        if (!mounted.current || passGeneration !== generation.current) return;
         setSaved(true);
       } catch {
+        if (!mounted.current || passGeneration !== generation.current) return;
         setSaved(false);
         setStatus("This pass could not be saved in this browser. The review is still here.");
       }
     } else {
       setSaved(false);
     }
+    if (!mounted.current || passGeneration !== generation.current) return;
     setReview(result);
     setInterim("");
     setBusy(false);
@@ -205,7 +262,7 @@ export function useVoiceSession() {
     resetBuffers();
     exampleRef.current = false;
     setExample(false);
-    setCoach("I'm listening. Start when you are ready, at the volume you want to keep.");
+    setCoach("Waiting for microphone access.");
     setPhase("live");
     phaseRef.current = "live";
 
@@ -213,18 +270,33 @@ export function useVoiceSession() {
     engineRef.current = engine;
     try {
       await engine.start((sample) => {
-        if (stopping.current) return;
+        if (stopping.current || engineRef.current !== engine) return;
         samplesRef.current.push(sample);
         publish();
+      }, () => {
+        if (!mounted.current || engineRef.current !== engine) return;
+        if (arming.current) {
+          finish(false);
+          setError("Microphone input ended. Reconnect it and start again.");
+        } else {
+          setInputEnded(true);
+          finish(false);
+        }
       });
     } catch (caught) {
       engine.stop();
+      if (!mounted.current || engineRef.current !== engine) return;
       engineRef.current = null;
       setBusy(false);
       setPhase("ready");
       phaseRef.current = "ready";
       setError(micErrorMessage(caught));
+      setCoach("Start again when your microphone is ready.");
       arming.current = false;
+      return;
+    }
+    if (!mounted.current || engineRef.current !== engine) {
+      engine.stop();
       return;
     }
     arming.current = false;
@@ -236,6 +308,7 @@ export function useVoiceSession() {
     }
     setBusy(false);
 
+    setCoach(retryNote ?? "Leave a short silence, then begin your first sentence.");
     if (!transcriptOn) {
       setStatus("Transcript is off. Warmth, fillers, and diction matching need the words.");
       return;
@@ -249,22 +322,31 @@ export function useVoiceSession() {
       onInterim: (text) => {
         if (!stopping.current) setInterim(text);
       },
-      onStatus: setStatus,
-    });
+      onStatus: (message) => {
+        transcriptInterrupted.current = true;
+        setInterim("");
+        setStatus(message);
+      },
+    }, languageRef.current);
+  }
+
+  function changeLanguage(code: string) {
+    persistLanguage(code);
   }
 
   function startExample() {
     if (phaseRef.current === "live" || arming.current) return;
     resetBuffers();
     const run = makeExample();
+    setRetryNote(null);
     setDrillId("level");
     drillRef.current = drillById("level");
     scriptRef.current = drillById("level").passages[0] ?? "";
     exampleRef.current = true;
     setExample(true);
     setError(null);
-    setStatus("Recorded example. Your microphone is off.");
-    setCoach("This is a recorded example, not your microphone.");
+    setStatus("Simulated example. Your microphone is off.");
+    setCoach("This is a simulated example, not your microphone.");
     setPhase("live");
     phaseRef.current = "live";
 
@@ -306,13 +388,12 @@ export function useVoiceSession() {
     setDrillId(id);
     setPassageIndex(0);
     setPromptIndex(0);
-    if (phase === "review") {
-      setPhase("ready");
-      setReview(null);
-    }
+    practiceAgain(false);
   }
 
-  function practiceAgain() {
+  function practiceAgain(keepNote = true) {
+    setRetryNote(keepNote && !example && review && !review.insufficient ? review.headline : null);
+    resetBuffers();
     setPhase("ready");
     setReview(null);
     setExample(false);
@@ -324,20 +405,21 @@ export function useVoiceSession() {
 
   function practiceNext() {
     if (review) setDrillId(review.nextDrillId);
-    practiceAgain();
+    practiceAgain(false);
   }
 
   finishRef.current = finish;
 
   return {
+    partialTranscript: transcriptInterrupted.current,
+    retryNote,
+    inputEnded,
     drills: DRILLS,
     drill,
     passage,
     prompt,
-    passageIndex,
-    promptIndex,
-    setPassageIndex,
-    setPromptIndex,
+    nextPassage() { setRetryNote(null); setPassageIndex(index => index + 1); },
+    nextPrompt() { setRetryNote(null); setPromptIndex(index => index + 1); },
     phase,
     transcriptOn,
     setTranscriptOn,
@@ -360,5 +442,9 @@ export function useVoiceSession() {
     chooseDrill,
     practiceAgain,
     practiceNext,
+    language,
+    changeLanguage,
+    languageOptions: LANGUAGES,
+    wordingFeedback: languageSupportsWording(language),
   };
 }

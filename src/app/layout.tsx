@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { Instrument_Sans, Literata, IBM_Plex_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
-const outfit = Outfit({
+const sans = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-outfit",
+  variable: "--font-instrument",
 });
 
-const fraunces = Fraunces({
+const reading = Literata({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  variable: "--font-literata",
 });
+
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: "400", variable: "--font-plex" });
 
 export const metadata: Metadata = {
   title: "Cadence — voice practice",
@@ -21,10 +23,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${outfit.variable} ${fraunces.variable} h-full antialiased`}>
+    <html lang="en" className={`${sans.variable} ${reading.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-foreground focus:px-4 focus:py-2 focus:text-background"
+        >
+          Skip to content
+        </a>
         <SiteHeader />
-        <main className="flex-1">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
         <footer className="mx-auto w-full max-w-6xl px-5 py-8 text-xs leading-relaxed text-muted-foreground">
           Cadence measures loudness, pitch, and pace on this device. Transcripts use the browser’s speech recognizer.
         </footer>

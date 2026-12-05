@@ -1,4 +1,5 @@
-import { dbFromRms, detectPitch, downsample, peakOf, rmsOf, spectrumShape, stepGate, createGate, type GateState } from "./signal";
+import { createGate, type GateState } from "./signal";
+import { analyzeFrame, pitchFactorFor } from "./frame";
 import type { Sample } from "../coach/metrics";
 
 export class VoiceEngine {
@@ -10,7 +11,7 @@ export class VoiceEngine {
   private startedAt = 0;
   private stopped = false;
 
-  async start(onSample: (sample: Sample) => void): Promise<void> {
+  async start(onSample: (sample: Sample) => void, onInputEnded: () => void): Promise<void> {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       throw new Error("This browser has no microphone API.");
     }
@@ -30,12 +31,18 @@ export class VoiceEngine {
       return;
     }
     this.stream = stream;
+    const input = stream.getAudioTracks()[0];
+    if (!input || input.readyState === "ended") throw new Error("Microphone input ended. Reconnect it and try again.");
+    input.addEventListener("ended", () => {
+      if (!this.stopped) onInputEnded();
+    }, { once: true });
 
     const context = new AudioContext();
     this.context = context;
     if (context.state === "suspended") await context.resume();
 
-    const source = context.createMediaStreamSource(this.stream);
+    if (this.stopped) return;
+    const source = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0.05;
@@ -43,6 +50,7 @@ export class VoiceEngine {
 
     const time = new Float32Array(analyser.fftSize);
     const freq = new Float32Array(analyser.frequencyBinCount);
+    const pitchFactor = pitchFactorFor(context.sampleRate);
     this.gate = createGate();
     this.startedAt = performance.now();
     this.lastAt = this.startedAt;
@@ -53,26 +61,17 @@ export class VoiceEngine {
       const now = performance.now();
       const dt = now - this.lastAt;
       this.lastAt = now;
-
-      const rms = rmsOf(time);
-      const dbfs = dbFromRms(rms);
-      const clipped = peakOf(time) > 0.97;
-      const factor = context.sampleRate > 32000 ? 3 : 1;
-      const pitchedBuffer = factor === 1 ? time : downsample(time, factor);
-      const pitch =
-        dbfs > -58 ? detectPitch(pitchedBuffer, context.sampleRate / factor) : null;
-      this.gate = stepGate(this.gate, dbfs, dt, Boolean(pitch && pitch.clarity >= 0.62));
-      const shape = spectrumShape(freq, context.sampleRate, analyser.fftSize);
-
-      onSample({
+      const { sample, gate } = analyzeFrame({
+        timeDomain: time,
+        freqDb: freq,
+        sampleRate: context.sampleRate,
+        gate: this.gate,
         t: now - this.startedAt,
-        dbfs,
-        speaking: this.gate.speaking,
-        pitchHz: this.gate.speaking && pitch ? pitch.hz : null,
-        consonantRatio: this.gate.speaking ? shape.consonantRatio : 0,
-        clipped,
-        noiseDb: this.gate.noiseDb,
+        dtMs: dt,
+        pitchFactor,
       });
+      this.gate = gate;
+      onSample(sample);
     };
 
     if (this.stopped) {

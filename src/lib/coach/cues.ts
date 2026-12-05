@@ -6,6 +6,26 @@ export type Cue = {
   text: string;
 };
 
+export type CueMemory = { id: string; at: number; priority: number };
+
+/**
+ * Decides whether a cue should interrupt the room. The same cue is not repeated
+ * for seven seconds, and a weaker or equal cue has to wait 4.5 seconds before it
+ * can replace a stronger one. Kept pure so the pacing rules can be tested
+ * without a microphone or a React render loop.
+ */
+export function shouldShowCue(last: CueMemory | null, cue: Cue, elapsedMs: number): boolean {
+  if (!last) return true;
+  const age = elapsedMs - last.at;
+  if (last.id === cue.id && age < 7000) return false;
+  if (cue.priority <= last.priority && age < 4500) return false;
+  return true;
+}
+
+export function rememberCue(cue: Cue, elapsedMs: number): CueMemory {
+  return { id: cue.id, at: elapsedMs, priority: cue.priority };
+}
+
 export function pickCue(live: LiveSnapshot, drillId: string): Cue | null {
   if (live.elapsedMs < 250) return null;
 
@@ -104,7 +124,7 @@ export function pickCue(live: LiveSnapshot, drillId: string): Cue | null {
     return {
       id: "diction",
       priority: 46,
-      text: `“${live.scriptMiss}” did not come through. Say the ending of the word before you move on.`,
+      text: `The transcript differs from the script near “${live.scriptMiss}”. Try that phrase again.`,
     };
   }
 
@@ -120,7 +140,7 @@ export function pickCue(live: LiveSnapshot, drillId: string): Cue | null {
     return {
       id: "pocket",
       priority: 12,
-      text: "This is the pocket. Same level, same pace, through the next sentence.",
+      text: "Keep the same volume through the end of your next sentence.",
     };
   }
 

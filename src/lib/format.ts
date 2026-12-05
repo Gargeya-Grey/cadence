@@ -15,7 +15,7 @@ export function scoreWord(score: number | null): string {
 
 export function spreadWords(tokens: string[], previous: { t: number }[], atMs: number, speechStartMs: number) {
   const last = previous.length > 0 ? previous[previous.length - 1].t : speechStartMs;
-  const span = Math.max(400, atMs - last);
+  const span = Math.max(0, atMs - last);
   return tokens.map((text, index) => ({
     text,
     t: last + (span * (index + 1)) / tokens.length,

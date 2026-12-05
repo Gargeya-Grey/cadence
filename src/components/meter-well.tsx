@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Waveform } from "@/components/waveform";
 import type { LiveSnapshot } from "@/lib/coach/metrics";
 import { formatClock } from "@/lib/format";
+import { loudnessMeterAria } from "@/lib/meter-a11y";
 import { cn } from "@/lib/utils";
 
 export function MeterWell({
@@ -20,10 +21,10 @@ export function MeterWell({
   pinEnabled: boolean;
 }) {
   return (
-    <aside className="rounded-[28px] bg-booth p-4 text-booth-ink shadow-[0_24px_50px_-28px_rgba(23,20,16,0.85)] sm:p-5">
+    <aside aria-label="Live meters" className="rounded-[28px] bg-booth p-4 text-booth-ink sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] tracking-[0.18em] text-booth-muted uppercase">The room</p>
-        <p className="text-sm text-booth-muted tabular-nums">{formatClock(clockMs)}</p>
+        <p className="label text-xs tracking-[0.18em] text-booth-muted uppercase">The room</p>
+        <p className="mono font-mono text-sm text-booth-muted tabular-nums">{formatClock(clockMs)}</p>
       </div>
       <Waveform values={live.wave} relative={live.waveRelative} />
       <LoudnessMeter relative={live.relativeDb} ready={live.levelDb != null} speaking={live.speakingNow} />
@@ -49,7 +50,7 @@ export function MeterWell({
         />
         <Stat
           label="Rashness"
-          value={rashWord(live.rashLabel)}
+          value={live.levelDb == null ? "\u2014" : rashWord(live.rashLabel)}
           hint={
             live.rashJumps === 0
               ? "Sudden jumps in loudness"
@@ -67,8 +68,8 @@ export function MeterWell({
         <div className="mt-4 space-y-1 text-sm leading-relaxed text-booth-muted">
           {live.scriptScore != null ? (
             <p>
-              Script match {live.scriptScore}
-              {live.scriptMiss ? ` · first miss “${live.scriptMiss}”` : ""}
+              Transcript match {live.scriptScore}
+              {live.scriptMiss ? ` · first difference “${live.scriptMiss}”` : ""}
             </p>
           ) : null}
           {live.warmth != null ? <p>Warmth {live.warmth}, from the wording.</p> : null}
@@ -90,7 +91,7 @@ export function MeterWell({
           {pinned ? "Level is set" : "Set this as my level"}
         </Button>
       ) : (
-        <p className="mt-4 text-xs leading-relaxed text-booth-muted">
+        <p className="mt-4 text-sm leading-relaxed text-booth-muted">
           The green band is your level, once a sentence has set it. You can lock it while you speak.
         </p>
       )}
@@ -111,30 +112,32 @@ function LoudnessMeter({
   const percent = ((shown + 12) / 24) * 100;
   const zoneStart = ((-3.5 + 12) / 24) * 100;
   const zoneWidth = (7 / 24) * 100;
-  let caption = "Finding your level. Speak a sentence.";
+
+  let stateLabel = "Finding your level";
+  let holding = false;
   if (ready && relative != null) {
-    if (relative > 6) caption = "Pushing.";
-    else if (relative < -6) caption = "Falling away.";
-    else caption = "In the pocket.";
-    if (!speaking) caption = `${caption} Holding.`;
+    if (relative > 6) stateLabel = "Pushing";
+    else if (relative < -6) stateLabel = "Falling away";
+    else stateLabel = "In the pocket";
+    holding = !speaking;
   }
+  const caption =
+    ready && relative != null
+      ? `${stateLabel}.${holding ? " Holding." : ""}`
+      : "Finding your level. Speak a sentence.";
 
   return (
     <div className="mt-4">
       <div className="flex items-end justify-between gap-3">
-        <p className="text-[11px] tracking-[0.16em] text-booth-muted uppercase">Loudness</p>
-        <p className="font-serif text-4xl leading-none tabular-nums">
+        <p className="label text-xs tracking-[0.16em] text-booth-muted uppercase">Loudness</p>
+        <p className="num font-mono text-4xl leading-none tabular-nums">
           {ready && relative != null ? `${relative > 0 ? "+" : ""}${relative.toFixed(1)}` : "—"}
           <span className="ml-1 font-sans text-sm text-booth-muted">dB</span>
         </p>
       </div>
       <div
         className="relative mt-3 h-3 rounded-full bg-white/10"
-        role="meter"
-        aria-label="Loudness relative to your level"
-        aria-valuemin={-12}
-        aria-valuemax={12}
-        aria-valuenow={ready && relative != null ? Math.round(relative) : undefined}
+        {...loudnessMeterAria(ready, relative, shown, stateLabel, holding)}
       >
         <div
           className="absolute inset-y-0 rounded-full bg-sage-bright/70"
@@ -167,10 +170,10 @@ function Stat({
 }) {
   return (
     <div className="rounded-2xl bg-white/5 px-3 py-3">
-      <p className="text-[11px] tracking-[0.14em] text-booth-muted uppercase">{label}</p>
+      <p className="label text-xs tracking-[0.14em] text-booth-muted uppercase">{label}</p>
       <p
         className={cn(
-          "mt-1 font-serif text-2xl leading-none capitalize",
+          "num mt-1 font-mono text-2xl leading-none capitalize",
           tone === "sage" && "text-sage-bright",
           tone === "amber" && "text-amber-bright",
           tone === "clay" && "text-clay-bright",
@@ -179,7 +182,7 @@ function Stat({
         {value}
         {unit ? <span className="ml-1 font-sans text-xs text-booth-muted">{unit}</span> : null}
       </p>
-      <p className="mt-2 text-xs leading-snug text-booth-muted">{hint}</p>
+      <p className="label mt-2 text-xs leading-snug text-booth-muted">{hint}</p>
     </div>
   );
 }

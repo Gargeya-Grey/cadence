@@ -44,7 +44,9 @@ An example pass is built in, so you can see the room before you grant the microp
 ## Privacy
 
 - Loudness, pitch, rashness, and rhythm are measured **in the browser**. Cadence does not upload your voice and has no account.
-- Transcripts, fillers, diction matching, and warmth use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Turn **Transcript** off before a pass to keep the session on the device. Acoustic coaching still runs.
+- Transcripts, fillers, diction matching, and warmth use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Transcription starts off. Enable **Transcribe my words** before a pass for English wording feedback. Acoustic coaching still runs.
+- You can pick the **transcription language**. Word pace and the acoustic meters work in any language the recognizer supports; wording feedback (warmth, fillers, script match) is built for English and stays off for other languages.
+- **Export as JSON** on the Progress page takes your saved passes out of the browser so you can check the scores against a listener.
 - Saved sessions stay in `localStorage` on that browser. Clear them from the Progress page.
 
 ## Quick start
@@ -61,7 +63,7 @@ Tips:
 
 - Use headphones if the room is noisy.
 - Leave a short silence before the first word so Cadence can hear the room.
-- Chrome or Edge will transcribe. Firefox and Safari still get loudness, rashness, melody, and a rhythm estimate of pace.
+- Transcription depends on browser and service availability. Acoustic meters work independently.
 - The microphone needs a secure page (`https`, or `localhost`).
 - Cadence asks the browser to turn auto-gain off, so the loudness you hear is the loudness you made.
 
@@ -73,7 +75,19 @@ Tips:
 | `npm run build` | Production build |
 | `npm start` | Serve the production build |
 | `npm run lint` | ESLint |
-| `npm test` | Unit tests for signal, text, metrics, and cue logic |
+| `npm run typecheck` | Generate Next route types, then `tsc --noEmit` |
+| `npm test` | Unit tests for signal, frame, text, metrics, cues, storage, and settings |
+| `npm run test:e2e` | Build, then run the browser end-to-end and accessibility suite |
+
+Continuous integration runs lint, typecheck, tests, and the production build on
+Node 20 and 22 for every push and pull request (`.github/workflows/ci.yml`).
+
+A second CI job runs the production build in headless Chromium (Playwright): it
+drives a full practice pass through to the review using the built-in example,
+opens a real microphone pass against Chromium's fake audio device to exercise the
+live engine, checks navigation, saved history, and export, runs a CPU-throttled
+main-thread performance check, and runs an axe accessibility audit (WCAG 2.1 AA)
+on the Practice, Progress, Method, review, and live-meter states.
 
 ## Project layout
 
@@ -96,3 +110,5 @@ Next.js, React, TypeScript, Tailwind CSS, Base UI, and the Web Audio and Web Spe
 ## What it is not
 
 Not a medical evaluation, not a lie detector, and not a verdict on whether you are a kind person. The Method page in the app says what each number is allowed to mean.
+
+The numeric bands are practice heuristics, not thresholds calibrated against listener judgment, and Cadence has not run a calibration study. The Method page lists the research behind its cautious framing and the paired-rehearsal check to run before trusting any score.

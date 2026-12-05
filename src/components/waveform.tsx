@@ -37,7 +37,7 @@ export function Waveform({ values, relative }: { values: number[]; relative: boo
       if (values.length < 2) return;
       context.beginPath();
       context.lineWidth = 1.75;
-      context.strokeStyle = "#e0a15a";
+      context.strokeStyle = "#3DDC9F";
       context.lineJoin = "round";
       context.lineCap = "round";
       values.forEach((value, index) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { TranscriptText } from "@/components/transcript-text";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,131 +10,223 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
-import { drillById } from "@/lib/drills";
+import { DRILLS } from "@/lib/drills";
 import { formatClock, scoreWord } from "@/lib/format";
-import { clearSessions, getServerSessions, getSessionsSnapshot, subscribeSessions } from "@/lib/storage";
+import {
+  clearSessions,
+  writeHistory,
+  getComparableScores,
+  getServerSessions,
+  getSessionsSnapshot,
+  subscribeSessions,
+  sessionsToJSON,
+  type SavedSession,
+} from "@/lib/storage";
 
 export function ProgressBoard() {
-  const sessions = useSyncExternalStore(subscribeSessions, getSessionsSnapshot, getServerSessions);
+  const history = useSyncExternalStore(subscribeSessions, getSessionsSnapshot, getServerSessions);
   const [confirming, setConfirming] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const sessions = history?.status === "ready" ? history.sessions : [];
+  const skipped = history?.status === "ready" ? history.skipped : 0;
+  const unreadable = history?.status === "unreadable";
+  const canClear = sessions.length > 0 || skipped > 0 || unreadable;
 
-  if (sessions === null) {
-    return <p className="mx-auto max-w-3xl px-5 py-10 text-sm text-muted-foreground">Loading sessions…</p>;
+  function changeConfirmation(open: boolean) {
+    if (clearing) return;
+    setClearError(false);
+    setConfirming(open);
   }
 
-  const recent = sessions.slice(0, 12);
+  async function confirmClear() {
+    setClearing(true);
+    setClearError(false);
+    try {
+      await writeHistory(clearSessions);
+      setConfirming(false);
+    } catch {
+      setClearError(true);
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  function exportSessions() {
+    const blob = new Blob([sessionsToJSON(sessions, new Date().toISOString())], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `cadence-sessions-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    // Revoke on the next tick; revoking synchronously can cancel the download
+    // in some Safari and Firefox versions.
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:py-12">
-      <p className="text-[11px] tracking-[0.2em] text-muted-foreground uppercase">Progress</p>
-      <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">What the voice has been doing.</h1>
-      <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">
-        Each saved pass stays in this browser. The first one is a baseline, not a verdict. Compare the note, not
-        only the number.
+      <h1 ref={heading} tabIndex={-1} className="font-serif text-4xl tracking-tight sm:text-5xl">
+        Practice history
+      </h1>
+      <p className="mt-3 max-w-[70ch] text-base leading-relaxed text-muted-foreground">
+        Saved passes stay in this browser. Cadence compares scores from the same drill when both passes used the
+        same scoring rules and measurements.
       </p>
 
-      {sessions.length === 0 ? (
-        <div className="mt-10 rounded-[28px] border border-dashed border-border bg-paper px-6 py-10">
-          <p className="font-serif text-2xl">No sessions yet.</p>
-          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Finish a practice pass of a few sentences and it will land here. The example in the practice room is not
-            saved.
+      {sessions.length > 0 && (
+        <div className="mt-4">
+          <Button type="button" variant="outline" onClick={exportSessions}>
+            Export as JSON
+          </Button>
+          <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-muted-foreground">
+            Take your passes out of this browser to check the scores against a listener, the way the
+            {" "}
+            <a href="/method" className="underline underline-offset-2 hover:text-foreground">Method</a> page suggests.
           </p>
         </div>
-      ) : (
-        <>
-          <div className="mt-8 flex h-28 items-end gap-1.5" aria-hidden="true">
-            {recent
-              .slice()
-              .reverse()
-              .map((session) => (
-                <div key={session.id} className="flex h-full flex-1 items-end">
-                  <div
-                    className="w-full rounded-t-md bg-foreground/80"
-                    style={{ height: `${Math.max(8, session.overall ?? 8)}%` }}
-                  />
-                </div>
-              ))}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Latest {recent.length} session scores, oldest to newest.</p>
-
-          <ul className="mt-8 divide-y divide-border">
-            {sessions.map((session) => {
-              const drill = drillById(session.drillId);
-              const when = new Date(session.createdAt).toLocaleString(undefined, {
-                month: "short",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              });
-              return (
-                <li key={session.id} className="py-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-medium">
-                      {drill.name}
-                      <span className="ml-2 text-sm font-normal text-muted-foreground">{when}</span>
-                    </p>
-                    <p className="font-serif text-2xl tabular-nums">{session.overall ?? "—"}</p>
-                  </div>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    {formatClock(session.durationMs)} · {session.headline}
-                  </p>
-                  <details className="mt-3">
-                    <summary className="cursor-pointer text-sm text-foreground">Scores and transcript</summary>
-                    <ul className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-                      {session.dimensions.map((dimension) => (
-                        <li key={dimension.id} className="rounded-xl bg-paper px-3 py-2">
-                          <span className="block text-muted-foreground">{dimension.label}</span>
-                          <span className="tabular-nums">
-                            {dimension.score ?? "—"} · {scoreWord(dimension.score)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {session.transcript ? (
-                      <p className="mt-3 text-sm leading-relaxed">
-                        <TranscriptText text={session.transcript} />
-                      </p>
-                    ) : (
-                      <p className="mt-3 text-sm text-muted-foreground">No transcript for this pass.</p>
-                    )}
-                  </details>
-                </li>
-              );
-            })}
-          </ul>
-
-          <Button type="button" variant="outline" className="mt-6 rounded-full" onClick={() => setConfirming(true)}>
-            Clear saved sessions
-          </Button>
-        </>
       )}
 
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent>
+      {history === null && <p className="mt-6 text-muted-foreground">Loading saved sessions…</p>}
+      <div role="status">
+        {history?.status === "unavailable" && (
+          <p className="mt-6 text-clay">
+            Cadence cannot open or save practice history. Allow site storage in this browser, then reload.
+          </p>
+        )}
+        {unreadable && (
+          <p className="mt-6 text-clay">
+            Cadence cannot read saved history. To save new passes, clear the stored sessions below.
+          </p>
+        )}
+        {skipped > 0 && (
+          <p className="mt-6 text-clay">
+            Cadence could not read {skipped === 1 ? "one saved session" : `${skipped} saved sessions`}. Your browser
+            still holds those entries.
+          </p>
+        )}
+      </div>
+
+      {history?.status === "ready" && sessions.length === 0 && skipped === 0 && (
+        <div className="mt-10 rounded-xl border border-dashed border-border bg-paper px-6 py-8">
+          <p className="text-lg font-medium">No sessions yet.</p>
+          <p className="mt-2 text-muted-foreground">
+            Finish a practice pass of a few sentences to start your history.
+          </p>
+        </div>
+      )}
+
+      {DRILLS.map((drill) => {
+        const passes = sessions.filter((session) => session.drillId === drill.id);
+        if (passes.length === 0) return null;
+        const comparison = getComparableScores(drill, passes);
+        return (
+          <section key={drill.id} className="mt-8 border-t border-border pt-4">
+            <h2 className="flex flex-wrap items-baseline gap-x-3 text-lg font-medium">
+              {drill.name}
+              <span className="text-sm font-normal text-muted-foreground">
+                {passes.length} {passes.length === 1 ? "pass" : "passes"}
+              </span>
+            </h2>
+            {comparison && (
+              <p className="mt-2 text-muted-foreground">
+                The latest comparable scores were <span className="font-mono">{comparison.earlier.overall}</span> on{" "}
+                <SessionTime createdAt={comparison.earlier.createdAt} /> and{" "}
+                <span className="font-mono">{comparison.latest.overall}</span> on{" "}
+                <SessionTime createdAt={comparison.latest.createdAt} />.
+              </p>
+            )}
+            <ol className="divide-y divide-border" role="list">
+              {passes.map((pass) => <SessionRow key={pass.id} session={pass} />)}
+            </ol>
+          </section>
+        );
+      })}
+
+      <Dialog open={confirming} onOpenChange={changeConfirmation}>
+        {canClear && (
+          <DialogTrigger render={<Button ref={clearButton} type="button" variant="outline" className="mt-6" />}>
+            Clear saved sessions
+          </DialogTrigger>
+        )}
+        <DialogContent finalFocus={() => clearButton.current ?? heading.current ?? true}>
           <DialogHeader>
             <DialogTitle>Clear saved sessions?</DialogTitle>
-            <DialogDescription>
-              This removes every session stored in this browser. It does not change anything else.
-            </DialogDescription>
+            <DialogDescription>This removes every practice pass and saved transcript from this browser.</DialogDescription>
           </DialogHeader>
+          <div role="status">
+            {clearError && (
+              <p className="text-clay">Cadence could not clear the sessions. Allow site storage and try again.</p>
+            )}
+          </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="outline" disabled={clearing} onClick={() => changeConfirmation(false)}>
               Keep them
             </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                clearSessions();
-                setConfirming(false);
-              }}
-            >
-              Clear
-            </Button>
+            <Button type="button" disabled={clearing} onClick={confirmClear}>{clearing ? "Clearing?" : "Clear"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
   );
+}
+
+function SessionRow({ session }: { session: SavedSession }) {
+  return (
+    <li className="py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <SessionTime createdAt={session.createdAt} />
+        <p className="text-sm">
+          {session.overall === null ? "No overall score" : (
+            <>
+              {session.scoringVersion === 2 ? "Overall" : "Earlier scoring"}{" "}
+              <span className="font-mono text-base">{session.overall}</span> / 100
+            </>
+          )}
+        </p>
+      </div>
+      <p className="mt-1 wrap-anywhere text-muted-foreground">
+        <span className="font-mono">{formatClock(session.durationMs)}</span> · {session.headline}
+      </p>
+      <details className="mt-2">
+        <summary className="w-fit cursor-pointer py-2 text-sm">Scores and transcript</summary>
+        <ul className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3" role="list">
+          {session.dimensions.map((dimension) => (
+            <li key={dimension.id} className="wrap-anywhere border-t border-border py-2">
+              <span className="block text-muted-foreground">{dimension.label}</span>
+              {dimension.score !== null && <><span className="font-mono">{dimension.score}</span> · </>}
+              {scoreWord(dimension.score)}
+            </li>
+          ))}
+        </ul>
+        {session.transcriptInterrupted && <p className="mt-2 text-sm">Transcription was interrupted. Only acoustic measurements counted.</p>}
+        {session.transcript ? (
+          <p className="mt-3 wrap-anywhere text-sm leading-relaxed">
+            <TranscriptText text={session.transcript} />
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-muted-foreground">No transcript was saved for this pass.</p>
+        )}
+      </details>
+    </li>
+  );
+}
+
+function SessionTime({ createdAt }: { createdAt: string }) {
+  const label = new Date(createdAt).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return <time dateTime={createdAt} className="font-mono text-sm text-muted-foreground">{label}</time>;
 }

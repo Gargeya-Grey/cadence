@@ -15,8 +15,8 @@ export function SiteHeader() {
 
   return (
     <header className="border-b border-border/80">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
-        <Link href="/" className="font-serif text-[1.7rem] leading-none tracking-tight">
+      <div className="mx-auto navbar flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-2 px-4 py-4">
+        <Link href="/" className="font-medium text-[1.7rem] leading-none tracking-tight">
           Cadence
         </Link>
         <nav className="flex items-center gap-1 text-sm" aria-label="Primary">
@@ -28,8 +28,8 @@ export function SiteHeader() {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3 py-1.5",
-                  active ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+                  "rounded-full px-2 py-1.5 sm:px-3",
+                  active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {link.label}

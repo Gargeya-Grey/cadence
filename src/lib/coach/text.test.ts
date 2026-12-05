@@ -61,6 +61,63 @@ describe("alignScript", () => {
     assert.ok(aligned.coverage < 0.5);
     assert.notEqual(aligned.fidelity, 1);
   });
+
+  const fullPassage = DRILLS.find((drill) => drill.id === "diction")!.passages[0];
+
+  for (const [position, heard] of [
+    ["before", `Um ${fullPassage}`],
+    ["within", fullPassage.replace("Unique New York", "Unique um New York")],
+  ] as const) {
+    it(`counts a single insertion ${position} a full reading without shifting matches`, () => {
+      const aligned = alignScript(fullPassage, heard);
+      assert.ok(aligned);
+      assert.equal(aligned.hits, 27);
+      assert.equal(aligned.insertions, 1);
+      assert.equal(aligned.deletions, 0);
+      assert.equal(aligned.substitutions, 0);
+      assert.equal(aligned.firstMiss, null);
+      assert.equal(aligned.coverage, 1);
+    });
+  }
+
+  it("recovers the full suffix after three consecutive omissions", () => {
+    const aligned = alignScript(fullPassage, fullPassage.replace("crisp black cat ", ""));
+    assert.ok(aligned);
+    assert.equal(aligned.hits, 24);
+    assert.equal(aligned.deletions, 3);
+    assert.equal(aligned.insertions, 0);
+    assert.equal(aligned.substitutions, 0);
+    assert.equal(aligned.firstMiss, "crisp");
+    assert.equal(aligned.coverage, 1);
+  });
+
+  it("matches repeated words in order without treating a repetition as an omission", () => {
+    const aligned = alignScript(script, "Red leather leather yellow leather unique New York");
+    assert.ok(aligned);
+    assert.equal(aligned.hits, 7);
+    assert.equal(aligned.insertions, 1);
+    assert.equal(aligned.deletions, 0);
+    assert.equal(aligned.firstMiss, null);
+  });
+
+  it("does not count unread repeated words as omissions at the end of an incomplete pass", () => {
+    const aligned = alignScript(script, "Red leather leather yellow leather");
+    assert.ok(aligned);
+    assert.equal(aligned.coverage, 4 / 7);
+    assert.equal(aligned.hits, 4);
+    assert.equal(aligned.insertions, 1);
+    assert.equal(aligned.deletions, 0);
+    assert.equal(aligned.substitutions, 0);
+    assert.equal(aligned.firstMiss, null);
+  });
+
+  it("accounts for excess transcript words after a complete reading", () => {
+    const aligned = alignScript(script, `${script}${" unrelated".repeat(500)}`);
+    assert.ok(aligned);
+    assert.equal(aligned.hits, 7);
+    assert.equal(aligned.insertions, 500);
+    assert.equal(aligned.coverage, 1);
+  });
 });
 
 describe("scoreWarmth", () => {
@@ -80,6 +137,17 @@ describe("scoreWarmth", () => {
 
   it("waits until there are enough words", () => {
     assert.equal(scoreWarmth("Thanks, I hear you."), null);
+  });
+
+  it("counts an opening question once whether the recognizer includes punctuation or leaves it out", () => {
+    const question = "Could you let me know what would make it easier to ask for help with a deadline next time";
+    assert.equal(scoreWarmth(question)?.questions, 1);
+    assert.equal(scoreWarmth(`${question}?`)?.questions, 1);
+  });
+
+  it("does not treat an opening statement as a question", () => {
+    const statement = "What I need is a clear plan for the rest of the work so we can decide together what we need to change.";
+    assert.equal(scoreWarmth(statement)?.questions, 0);
   });
 
   it("does not treat longer words as blame", () => {

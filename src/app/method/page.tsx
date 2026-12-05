@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { REFERENCES, SELF_STUDY_PROTOCOL } from "@/lib/coach/references";
 
 export const metadata: Metadata = {
   title: "Method — Cadence",
@@ -7,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function MethodPage() {
   return (
-    <article className="mx-auto max-w-2xl px-5 py-8 sm:py-12">
-      <p className="text-[11px] tracking-[0.2em] text-muted-foreground uppercase">Method</p>
+    <article className="mx-auto max-w-[75ch] px-5 py-8 sm:py-12">
+      <p className="label text-xs tracking-[0.2em] text-muted-foreground uppercase">Method</p>
       <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">What the room is actually hearing.</h1>
       <p className="mt-4 text-base leading-relaxed text-muted-foreground">
         Cadence is a practice instrument, not a diagnosis. It turns the voice into a few measurements you can change
@@ -32,9 +33,8 @@ export default function MethodPage() {
 
       <Section title="Pace">
         When the transcript is on, pace is words per minute of time you were actually speaking, not the clock time
-        that included your silences. Clear conversation usually lives around 130 to 160 words a minute. Faster than
-        that and the listener is chasing you. Slower, and the phrase stalls. If this browser cannot transcribe, pace
-        is estimated from the rhythm of the voice and labeled as an estimate.
+        that included your silences. Each drill has a practice range. Choose a pace that fits your listener and situation. If this browser cannot transcribe, pace
+        is estimated from rhythm. That estimate does not count toward a word-pace score.
       </Section>
 
       <Section title="Melody">
@@ -46,17 +46,15 @@ export default function MethodPage() {
 
       <Section title="Articulation">
         On the Diction drill, articulation is a comparison between the script and the words the recognizer heard.
-        Stopping halfway through a clean reading is not treated as a failure to finish the page. Missing the middle
-        of a word is. On the other drills, the Edge number is consonant energy — the brightness of the sound between
-        two and six kilohertz. It is colored by the microphone, so use it to compare takes on the same mic, not as a
-        grade of your mouth across days.
+        A difference can come from recognition, pronunciation, or a change of wording. Check the transcript
+        before choosing a word to practice. The Edge meter measures sound energy between two and six kilohertz.
+        Microphone placement affects it. Keep the same setup when comparing takes.
       </Section>
 
       <Section title="Warmth">
-        Warmth is read from the words, not from a guess about your character. Acknowledgement, a real question, and
-        language that includes the other person raise it. Blame frames — “you always,” “you should have,”
-        “obviously” — lower it. It needs a few sentences before it will score. Empathy as a feeling cannot be
-        measured from a microphone. The choice of language can.
+        Cadence looks for English wording patterns such as acknowledgements, questions, and blame phrases.
+        It can miss context, quotations, and unfamiliar phrasing. Read the transcript and decide whether
+        the suggestion fits what you meant and whom you were addressing.
       </Section>
 
       <Section title="How to practice">
@@ -72,10 +70,40 @@ export default function MethodPage() {
         someone telling the truth in a noisy room. Use it to train the instrument. Keep the judgment for yourself.
       </Section>
 
+      <Section title="Where the numbers come from">
+        The bands Cadence uses — the decibel jump that counts as rash, the pocket around your level, the
+        words-per-minute ranges, the pitch buckets, and the warmth word lists — are practice heuristics. They are
+        chosen so a note is actionable. They are not calibrated against listener judgment, and Cadence has not run
+        a calibration study. The research below is why the meters are worded cautiously, not proof that a number is
+        a truth about you.
+      </Section>
+
+      <ul className="mt-4 space-y-4">
+        {REFERENCES.map((reference) => (
+          <li key={reference.id} className="border-l-2 border-border pl-4">
+            <p className="text-sm leading-relaxed">
+              <a href={reference.link} className="underline underline-offset-2 hover:text-foreground" target="_blank" rel="noreferrer noopener">
+                {reference.citation}
+              </a>
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{reference.why}</p>
+          </li>
+        ))}
+      </ul>
+
+      <Section title="How to check us">
+        Do not take a score as evidence that you spoke better. Run a paired rehearsal and let a listener decide:
+      </Section>
+      <ol className="mt-4 list-decimal space-y-2 pl-5 text-base leading-relaxed">
+        {SELF_STUDY_PROTOCOL.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+
       <Section title="Privacy">
         Loudness, pitch, rashness, and rhythm are computed in the browser and are not uploaded by Cadence. The
         transcript uses the speech recognizer built into the browser. In Chrome, that recognizer sends audio to
-        Google’s speech service. You can turn Transcript off before a pass and keep the acoustic coaching. Saved
+        Google’s speech service. Transcription starts off. Enable it before a pass for English wording feedback. Saved
         sessions — scores, the note, and the transcript — live in local storage on this device. Clear them from
         Progress whenever you want. Cadence does not have an account and does not keep a copy.
       </Section>

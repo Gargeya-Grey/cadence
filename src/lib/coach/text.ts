@@ -84,44 +84,63 @@ export function alignScript(reference: string, heard: string): ScriptAlignment |
   const hyp = tokenize(heard);
   if (ref.length === 0 || hyp.length < 4) return null;
 
-  // Walk forward from the start of the script. Matching from the end pins a
-  // repeated word, or one extra word, onto a later copy and calls the gap a miss.
-  let index = 0;
-  let hits = 0;
-  let substitutions = 0;
-  let deletions = 0;
-  let insertions = 0;
-  let firstMiss: string | null = null;
-
-  for (const word of hyp) {
-    let found = -1;
-    const windowEnd = Math.min(ref.length, index + 3);
-    for (let cursor = index; cursor < windowEnd; cursor += 1) {
-      if (ref[cursor] === word) {
-        found = cursor;
-        break;
-      }
-    }
-    if (found >= 0) {
-      if (found > index && !firstMiss) firstMiss = ref[index];
-      deletions += found - index;
-      index = found + 1;
-      hits += 1;
-      continue;
-    }
-    if (index < ref.length) {
-      if (!firstMiss) firstMiss = ref[index];
-      substitutions += 1;
-      index += 1;
-    } else {
-      insertions += 1;
+  // Bound the alignment work during live coaching. Count any later words as insertions.
+  const comparedWords = Math.min(hyp.length, ref.length + 64);
+  // One edit costs more than all possible matching words. On tied edit counts, prefer more matches.
+  const editCost = ref.length + 1;
+  const costs = Array.from({ length: comparedWords + 1 }, () => new Float64Array(ref.length + 1));
+  for (let column = 1; column <= ref.length; column++) costs[0][column] = column * editCost;
+  for (let index = 1; index <= comparedWords; index++) {
+    const row = costs[index];
+    const previous = costs[index - 1];
+    const word = hyp[index - 1];
+    row[0] = index * editCost;
+    for (let column = 1; column <= ref.length; column++) {
+      const diagonal = previous[column - 1] + (word === ref[column - 1] ? -1 : editCost);
+      row[column] = Math.min(diagonal, previous[column] + editCost, row[column - 1] + editCost);
     }
   }
 
-  const attempted = hits + substitutions + deletions;
-  const coverage = attempted / ref.length;
-  const fidelityBase = hits + substitutions + deletions + insertions;
-  const fidelity = fidelityBase === 0 ? 0 : hits / fidelityBase;
+  // A pass may stop partway through the script. Leave any unread suffix out of the alignment.
+  const lastRow = costs[comparedWords];
+  let end = 0;
+  for (let column = 1; column <= ref.length; column++) {
+    if (lastRow[column] < lastRow[end]) end = column;
+  }
+
+  let heardIndex = comparedWords;
+  let scriptIndex = end;
+  let hits = 0;
+  let substitutions = 0;
+  let deletions = 0;
+  let insertions = hyp.length - comparedWords;
+  let firstMiss: string | null = null;
+
+  while (heardIndex > 0 || scriptIndex > 0) {
+    const current = costs[heardIndex][scriptIndex];
+    const scriptWord = ref[scriptIndex - 1];
+    const matches = hyp[heardIndex - 1] === scriptWord;
+    if (heardIndex > 0 && scriptIndex > 0 && current === costs[heardIndex - 1][scriptIndex - 1] + (matches ? -1 : editCost)) {
+      if (matches) {
+        hits += 1;
+      } else {
+        substitutions += 1;
+        firstMiss = scriptWord;
+      }
+      heardIndex -= 1;
+      scriptIndex -= 1;
+    } else if (heardIndex > 0 && current === costs[heardIndex - 1][scriptIndex] + editCost) {
+      insertions += 1;
+      heardIndex -= 1;
+    } else {
+      deletions += 1;
+      firstMiss = scriptWord;
+      scriptIndex -= 1;
+    }
+  }
+
+  const coverage = end / ref.length;
+  const fidelity = hits / (end + insertions);
   const score = Math.round(clamp01(fidelity * 0.72 + coverage * 0.28) * 100);
 
   return {
@@ -177,9 +196,11 @@ const HARSH: { phrase: string; label: string }[] = [
   { phrase: "you didn't", label: "you didn't" },
 ];
 
+export const WARMTH_MIN_WORDS = 18;
+
 export function scoreWarmth(text: string): WarmthReport | null {
   const tokens = tokenize(text);
-  if (tokens.length < 18) return null;
+  if (tokens.length < WARMTH_MIN_WORDS) return null;
 
   const haystack = ` ${tokens.join(" ")} `;
   const acknowledgements = unique(
@@ -188,7 +209,8 @@ export function scoreWarmth(text: string): WarmthReport | null {
   const harsh = unique(
     HARSH.filter((item) => haystack.includes(` ${item.phrase} `)).map((item) => item.label),
   );
-  const questions = (text.match(/\?/g)?.length ?? 0) + leadingQuestions(tokens);
+  const markedQuestions = text.match(/\?+/g)?.length ?? 0;
+  const questions = markedQuestions || Number(startsWithQuestion(tokens));
   const youCount = tokens.filter((token) => token === "you" || token === "your").length;
   const iCount = tokens.filter((token) => token === "i" || token === "i'm" || token === "i've").length;
 
@@ -202,34 +224,26 @@ export function scoreWarmth(text: string): WarmthReport | null {
   score = Math.round(clamp01(score / 100) * 100);
 
   const notes: string[] = [];
+  if (harsh.length > 0) {
+    notes.push(`The transcript includes “${harsh[0]}”. Try stating what happened without assigning blame.`);
+  }
   if (acknowledgements.length > 0) {
-    notes.push(`You made room with “${acknowledgements[0]}”.`);
+    notes.push(`The transcript includes “${acknowledgements[0]}”, a phrase that can acknowledge the other person.`);
   }
   if (questions > 0) {
-    notes.push(questions === 1 ? "You asked a question." : `You asked ${questions} questions.`);
+    notes.push("The wording suggests you asked a question.");
   }
-  if (harsh.length > 0) {
-    notes.push(`“${harsh[0]}” puts the weight on them. Name the problem without the verdict.`);
-  } else if (youCount === 0 && iCount > 6) {
-    notes.push("Most of the sentences orbit you. Give one line to what they need.");
-  } else if (acknowledgements.length === 0 && questions === 0) {
-    notes.push("Nothing yet acknowledges their side. One sentence of recognition changes the temperature.");
+  if (notes.length === 0) {
+    notes.push("Try one sentence that names what the other person is dealing with.");
   }
 
   return { score, questions, acknowledgements, harsh, youCount, iCount, notes };
 }
 
-function leadingQuestions(tokens: string[]): number {
-  const starters = new Set(["how", "what", "could", "would", "can", "do"]);
-  let count = 0;
-  if (tokens.length > 0 && starters.has(tokens[0])) count += 1;
-  for (let i = 1; i < tokens.length; i++) {
-    if (starters.has(tokens[i]) && tokens[i - 1].length > 0) {
-      // Count a fresh question only when the previous token looks like a boundary.
-      // tokenize() has already stripped punctuation, so this stays conservative.
-    }
-  }
-  return count;
+function startsWithQuestion(tokens: string[]): boolean {
+  const opening = tokens.slice(0, 2).join(" ");
+  return /^(how|what|when|where|why|who) (can|could|would|will|do|does|did|is|are|was|were|has|have|should)$/.test(opening)
+    || /^(can|could|would|will|do|does|did|is|are|was|were|has|have|should) (i|you|we|they|he|she|it)$/.test(opening);
 }
 
 function clamp01(n: number): number {

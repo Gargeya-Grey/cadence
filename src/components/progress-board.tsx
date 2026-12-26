@@ -81,7 +81,7 @@ export function ProgressBoard() {
       </h1>
       <p className="mt-3 max-w-[70ch] text-base leading-relaxed text-muted-foreground">
         Saved passes stay in this browser. Cadence compares scores from the same drill and language when both
-        passes used the same scoring rules and measurements.
+        passes used the same scoring rules and measurements. Your own words are compared only with the same words.
       </p>
 
       {sessions.length > 0 && (
@@ -162,7 +162,7 @@ export function ProgressBoard() {
         <DialogContent finalFocus={() => clearButton.current ?? heading.current ?? true}>
           <DialogHeader>
             <DialogTitle>Clear saved sessions?</DialogTitle>
-            <DialogDescription>This removes every practice pass and saved transcript from this browser.</DialogDescription>
+            <DialogDescription>This removes every practice pass from this browser, with its words and transcript.</DialogDescription>
           </DialogHeader>
           <div role="status">
             {clearError && (
@@ -195,6 +195,7 @@ function SessionRow({ session }: { session: SavedSession }) {
           )}
         </p>
       </div>
+      {session.ownWords && <p className="mt-1 line-clamp-2 wrap-anywhere">{session.ownWords}</p>}
       <p className="mt-1 wrap-anywhere text-muted-foreground">
         <span className="font-mono">{formatClock(session.durationMs)}</span> · {session.headline}
       </p>

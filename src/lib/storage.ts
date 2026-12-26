@@ -19,6 +19,8 @@ export type SavedSession = {
   /** The transcription language, saved since version 3. */
   language?: string;
   transcriptInterrupted?: boolean;
+  /** The question or script the person brought, on passes of their own words. */
+  ownWords?: string;
 };
 
 type ReadableHistory = { status: "ready"; sessions: SavedSession[]; skipped: number };
@@ -187,7 +189,7 @@ export function getComparableScores(drill: Drill, sessions: SavedSession[]) {
     if (measured.length === 0) return [];
     // A pass with words is measured on more than a pass without them.
     const withWords = session.transcript !== "" && !session.transcriptInterrupted;
-    const rules = [session.scoringVersion, session.language, withWords, ...measured].join(",");
+    const rules = JSON.stringify([session.scoringVersion, session.language, withWords, session.ownWords, ...measured]);
     return [{ createdAt: session.createdAt, overall: session.overall, rules }];
   });
   const [latest, ...older] = scored;
@@ -222,6 +224,7 @@ function isSession(value: unknown): value is SavedSession {
     typeof session.transcript === "string" &&
     (session.transcriptInterrupted === undefined || typeof session.transcriptInterrupted === "boolean") &&
     (session.scoringVersion === undefined || session.scoringVersion === 2 || session.scoringVersion === SCORING_VERSION) &&
+    (session.ownWords === undefined || typeof session.ownWords === "string") &&
     (session.language === undefined || typeof session.language === "string") &&
     Array.isArray(session.dimensions) &&
     session.dimensions.every(isDimension) &&

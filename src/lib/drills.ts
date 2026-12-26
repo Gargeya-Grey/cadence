@@ -1,4 +1,4 @@
-export type DrillId = "level" | "unrush" | "diction" | "warmth" | "open";
+export type DrillId = "own" | "level" | "unrush" | "diction" | "warmth" | "open";
 
 /** What a drill can score. Diction alone scores articulation. */
 export type DimensionId = "loudness" | "pace" | "melody" | "articulation";
@@ -18,6 +18,19 @@ export type Drill = {
 };
 
 export const DRILLS: Drill[] = [
+  {
+    // The person brings the words, so there is no passage and no prompt here.
+    id: "own",
+    name: "Your words",
+    promise: "Say it the way you want it heard.",
+    kicker: "Rehearsal",
+    instruction: "Say it as you would to the person in front of you.",
+    passages: [],
+    prompts: [],
+    scoreScript: false,
+    paceBand: [120, 175],
+    weights: { loudness: 0.4, pace: 0.35, melody: 0.25, articulation: 0 },
+  },
   {
     id: "level",
     name: "Level",

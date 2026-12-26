@@ -18,8 +18,10 @@ export function SessionReview({
   timedOut,
   english,
   partialTranscript,
+  focus = true,
   onAgain,
   onNext,
+  onNewWords,
 }: {
   review: Review;
   example: boolean;
@@ -31,9 +33,13 @@ export function SessionReview({
   partialTranscript: boolean;
   onAgain: () => void;
   onNext: () => void;
+  /** Only for the person's own words. */
+  onNewWords?: () => void;
+  /** False when the note opens below something the person is reading. */
+  focus?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => { if (focus) heading.current?.focus(); }, [focus]);
   const drill = drillById(review.drillId);
   const next = drillById(review.nextDrillId);
 
@@ -74,8 +80,11 @@ export function SessionReview({
 
       <div className="mt-8 flex flex-wrap gap-3">
         <Button type="button" className="h-11 rounded-full px-5" onClick={onAgain}>
-          Practice {drill.name} again
+          {onNewWords ? "Say it again" : `Practice ${drill.name} again`}
         </Button>
+        {onNewWords && <Button type="button" variant="outline" className="h-11 rounded-full px-5" onClick={onNewWords}>
+          New words
+        </Button>}
         {next.id !== drill.id && <Button type="button" variant="outline" className="h-11 rounded-full px-5" onClick={onNext}>
           Try {next.name}
         </Button>}

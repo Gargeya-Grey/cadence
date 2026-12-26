@@ -10,6 +10,7 @@ test("the live engine stays light on the main thread under 6x CPU throttling", a
   const client = await page.context().newCDPSession(page);
   await client.send("Performance.enable");
   await page.goto("/");
+  await page.getByRole("button", { name: "Level", exact: true }).click();
   await client.send("Emulation.setCPUThrottlingRate", { rate: 6 });
 
   const read = async () => {

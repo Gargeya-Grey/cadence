@@ -52,3 +52,71 @@ export function compareTakes(
   }
   return gain >= STEP[practising] ? "better" : gain <= -STEP[practising] ? "worse" : "same";
 }
+
+/** The person's own answer to "Which take would you keep?" */
+export type Choice = "first" | "second" | "neither";
+
+const SUBJECT: Record<Practising, string> = {
+  volume: "how steady your volume was",
+  pauses: "how long you spoke without a pause",
+  pace: "your pace",
+  melody: "how far your pitch moved",
+};
+
+type Heard = {
+  before: Measures;
+  after: Measures;
+  /** What the note after the first take asked for. Null when it was not about the voice. */
+  practising: Practising | null;
+  paceBand: readonly [number, number];
+  numbers: readonly [number, number];
+  choice: Choice;
+};
+
+/** What Cadence says once the person has chosen. It answers for the one thing in the note and no more. */
+export function answerTakes({ before, after, practising, paceBand, numbers: [first, second], choice }: Heard): {
+  lead: string;
+  detail: string;
+} {
+  if (!practising) {
+    return {
+      lead: "This one is for your ear.",
+      detail: `The note after take ${first} did not name anything in your voice to change, so Cadence has nothing to compare.`,
+    };
+  }
+  const change = compareTakes(before, after, practising, paceBand);
+  if (!change) {
+    return { lead: "This one is for your ear.", detail: `Cadence could not measure ${SUBJECT[practising]} in both takes.` };
+  }
+  if (change === "same") {
+    return choice === "neither"
+      ? { lead: "Cadence heard no clear difference either.", detail: `It compared ${SUBJECT[practising]}, the thing you were working on.` }
+      : {
+          lead: `Cadence heard no clear change in ${SUBJECT[practising]}.`,
+          detail: "Your ear can hear more than Cadence measures. Keep the take you chose.",
+        };
+  }
+  const agrees = choice === (change === "better" ? "second" : "first");
+  return {
+    lead: agrees ? "Cadence heard it too." : choice === "neither" ? "Cadence did hear a change." : "Cadence heard it the other way.",
+    detail: fact(before, after, practising, change, first, second),
+  };
+}
+
+function fact(before: Measures, after: Measures, practising: Practising, change: Change, first: number, second: number): string {
+  const better = change === "better";
+  switch (practising) {
+    case "volume":
+      return `Take ${second} was ${better ? "steadier" : "less steady"}. Your louder and quieter parts were ${after.swingDb!.toFixed(1)} dB apart, and ${before.swingDb!.toFixed(1)} dB in take ${first}.`;
+    case "pauses":
+      return `Take ${second} had ${better ? "more" : "less"} room to breathe. Your longest stretch without a pause was ${seconds(after.stretchMs!)}, and ${seconds(before.stretchMs!)} in take ${first}.`;
+    case "pace":
+      return `Take ${second} was ${better ? "closer to" : "further from"} an easy pace. You spoke about ${Math.round(after.paceWpm!)} words a minute, and ${Math.round(before.paceWpm!)} in take ${first}.`;
+    case "melody":
+      return `Your pitch moved ${better ? "more" : "less"} in take ${second}: ${after.melodySpread!.toFixed(1)} semitones, and ${before.melodySpread!.toFixed(1)} in take ${first}.`;
+  }
+}
+
+function seconds(ms: number): string {
+  return `${Math.round(ms / 1000)} seconds`;
+}

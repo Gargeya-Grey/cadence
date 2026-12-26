@@ -9,6 +9,7 @@ import { expect, test } from "@playwright/test";
  */
 test("a real microphone pass runs the engine, audits the live meters, and reaches a review", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Level", exact: true }).click();
   await page.getByRole("button", { name: "Start microphone" }).click();
 
   // The room opens with the real engine and no app-level error appears.

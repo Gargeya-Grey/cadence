@@ -30,10 +30,11 @@ Cadence listens while you speak and coaches five things:
 
 The Warmth drill has no score. It shows you your own first words and asks one question about them.
 
-Pick a drill, speak for about a minute, then read the one note. Do the drill again and change only that.
+Paste your script or type the question you expect, and say it. Listen back, read the one note, and say it again. Then choose the take you would keep, and Cadence tells you whether the thing in the note changed. Or pick a drill for one skill.
 
 ## Drills
 
+- **Your words**: a script or a question you bring, with playback and a second take to compare.
 - **Level**: hold one volume through the last word.
 - **Unrush**: leave the silences in, around 130-160 words a minute.
 - **Diction**: finish the edges of the words on a script.
@@ -45,10 +46,11 @@ An example pass is built in, so you can see the room before you grant the microp
 ## Privacy
 
 - Loudness, pitch, and pauses are measured **in the browser**. Cadence does not upload your voice and has no account.
+- With **Your words**, the last two takes are kept in the memory of the open page so you can listen back. They are not saved or sent, and they are gone when you close or reload the page, choose a drill, or start new words. The drills keep no audio.
 - Transcripts, words a minute, fillers, and diction matching use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Transcription starts off. Enable **Transcribe my words** before a pass to have your words counted. Diction and Warmth ask before they start. Without it you still get a note about your voice.
 - You can pick the **transcription language**. Words are counted in every language on the list. Fillers, the script match, and the words-a-minute targets are built for English and stay off for other languages.
 - **Export as JSON** on the Progress page takes your saved passes out of the browser so you can check the scores against a listener.
-- Saved sessions stay in `localStorage` on that browser, without a limit of ours. When the browser is full, Cadence says so and points to the export. Clear them from the Progress page.
+- Saved sessions, with the words you brought, stay in `localStorage` on that browser, without a limit of ours. When the browser is full, Cadence says so and points to the export. Clear them from the Progress page.
 
 ## Quick start
 

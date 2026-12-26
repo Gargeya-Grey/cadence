@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MeterWell } from "@/components/meter-well";
+import { OwnWordsReview } from "@/components/own-words-review";
 import { SessionReview } from "@/components/session-review";
 import { TranscriptText } from "@/components/transcript-text";
 import { Button } from "@/components/ui/button";
 import { useVoiceSession } from "@/hooks/use-voice-session";
+import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function PracticeRoom() {
@@ -23,8 +25,22 @@ export function PracticeRoom() {
     previousPhase.current = session.phase;
   }, [session.phase]);
 
-  const stand = session.passage ?? session.prompt;
-  const standLabel = session.passage ? "Read aloud" : "Situation";
+  const own = session.drill.id === "own";
+  /** The words are fixed from the first note until the person asks for new ones, so two takes can be compared. */
+  const writing = own && session.phase === "ready" && session.takes.length === 0 && !session.retryNote;
+  const [needsText, setNeedsText] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  function begin(withWords?: boolean) {
+    if (own && !session.ownWords.trim()) {
+      setNeedsText(true);
+      box.current?.focus();
+      return;
+    }
+    void session.start(withWords);
+  }
+
+  const stand = own ? session.ownWords : session.passage ?? session.prompt;
+  const standLabel = own ? "Your words" : session.passage ? "Read aloud" : "Situation";
   const comparesScript = session.drill.scoreScript;
   const needsWords = comparesScript || session.drill.id === "warmth";
   const wordsHelp = !comparesScript || session.wordingFeedback;
@@ -36,19 +52,9 @@ export function PracticeRoom() {
     </Button>
   );
 
-  return (
-    <div className="mx-auto max-w-6xl px-5 py-5 sm:py-7">
-      <div className="max-w-2xl">
-        <h1 className="font-medium text-3xl leading-[1.05] tracking-tight sm:text-[2.7rem]">
-          Practice one speaking skill at a time.
-        </h1>
-        <p className="mt-2 max-w-xl text-base leading-relaxed text-muted-foreground">
-          Choose a drill and speak for about a minute. Read your coaching note, then try the same passage or prompt again.
-        </p>
-      </div>
-
+  const drillButtons = (
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Drills">
-        {session.drills.map((item) => {
+        {session.drills.filter((item) => !own || item.id !== "own").map((item) => {
           const selected = item.id === session.drill.id;
           return (
             <button
@@ -69,10 +75,12 @@ export function PracticeRoom() {
           );
         })}
       </div>
-
-      {session.phase === "review" && session.review ? (
+  );
+  const note = (focus: boolean) => session.review && (
         <SessionReview
           review={session.review}
+          focus={focus}
+          onNewWords={own ? session.newWords : undefined}
           example={session.example}
           saved={session.saved}
           inputEnded={session.inputEnded}
@@ -82,25 +90,88 @@ export function PracticeRoom() {
           onAgain={() => session.practiceAgain()}
           onNext={session.practiceNext}
         />
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-5 sm:py-7">
+      {(!own || session.phase !== "review") && (
+        <div className="max-w-2xl">
+          <h1 className="font-medium text-3xl leading-[1.05] tracking-tight sm:text-[2.7rem]">
+            {!own ? "Practice one speaking skill at a time."
+              : writing ? "What do you need to say?"
+                : session.retryNote || session.takes.length > 0 ? "Say it again." : "Say it out loud."}
+          </h1>
+          {(!own || writing) && (
+            <p className="mt-2 max-w-xl text-base leading-relaxed text-muted-foreground">
+              {own
+                ? "Paste your script, or type the question you expect. Say it, listen back, and change one thing."
+                : "Choose a drill and speak for about a minute. Read your coaching note, then try the same passage or prompt again."}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!own && drillButtons}
+
+      {session.phase === "review" && session.review ? (
+        own ? (
+          <OwnWordsReview
+            words={session.ownWords}
+            targetMs={session.targetMs}
+            takes={session.takes}
+            heard={!session.review.insufficient}
+            note={note}
+          />
+        ) : note(true)
       ) : (
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className={cn("mt-5 grid items-start gap-5", own && session.phase === "ready" ? "max-w-3xl" : "lg:grid-cols-[minmax(0,1fr)_340px]")}>
           <section>
             <article ref={card} className="rounded-[28px] border border-border bg-paper px-6 py-6 sm:px-7">
-              <div className="flex items-start justify-between gap-3">
+              {!own && <><div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="label text-xs tracking-[0.18em] text-muted-foreground uppercase">{session.drill.kicker}</p>
                   <h2 className="mt-1 text-base font-medium">{session.drill.name}</h2>
                 </div>
                 <p className="pt-1 text-right text-sm text-muted-foreground">{session.drill.promise}</p>
               </div>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">{session.drill.instruction}</p>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">{session.drill.instruction}</p></>}
               {session.retryNote && (
-                <p className="mt-5 rounded-xl bg-accent px-4 py-3 text-base leading-relaxed text-accent-foreground">
+                <p className={cn("rounded-xl bg-accent px-4 py-3 text-base leading-relaxed text-accent-foreground", own ? "mb-5" : "mt-5")}>
                   <strong className="font-medium">{session.drill.id === "warmth" ? "Last time:" : "This time:"}</strong> {session.retryNote}
                 </p>
               )}
-              <p className="mt-5 label text-xs tracking-[0.16em] text-muted-foreground uppercase">{standLabel}</p>
-              <p className="reading mt-2 font-serif text-[1.45rem] leading-snug sm:text-[1.7rem]">{stand}</p>
+              {writing ? (
+                <OwnWordsForm
+                  box={box}
+                  words={session.ownWords}
+                  onWords={(words) => { setNeedsText(false); session.setOwnWords(words); }}
+                  targetMs={session.targetMs}
+                  onTarget={session.setTargetMs}
+                  missing={needsText}
+                />
+              ) : (
+                <>
+                  <div className={cn("flex flex-wrap items-baseline justify-between gap-x-4", !own && "mt-5")}>
+                    <p className="label text-xs tracking-[0.16em] text-muted-foreground uppercase">{standLabel}</p>
+                    {own && session.targetMs != null && (
+                      <p className="font-mono text-sm text-muted-foreground tabular-nums">
+                        {session.phase === "live" ? `${formatClock(session.live.elapsedMs)} of ` : "Target "}{formatClock(session.targetMs)}
+                      </p>
+                    )}
+                  </div>
+                  <p className={cn("reading mt-2 font-serif leading-snug whitespace-pre-line wrap-anywhere",
+                    own && session.ownWords.length > 320 ? "text-lg" : "text-[1.45rem] sm:text-[1.7rem]")}>{stand}</p>
+                  {own && session.phase === "ready" && (
+                    <button
+                      type="button"
+                      className="mt-5 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:min-h-11"
+                      onClick={session.newWords}
+                    >
+                      New words
+                    </button>
+                  )}
+                </>
+              )}
               {session.drill.passages.length > 1 ? (
                 <button
                   type="button"
@@ -150,10 +221,10 @@ export function PracticeRoom() {
                             : needsWords ? "Warmth asks about the words you remember."
                               : "You still get a note about your voice."}`
                       : `${session.wordingFeedback
-                          ? "Turn this on for words a minute, filler words, and the script match."
+                          ? `Turn this on for words a minute${own ? " and filler words." : ", filler words, and the script match."}`
                           : comparesScript
                             ? "Diction compares words in English only. In this language you get a note about your voice."
-                            : "Words a minute is counted in this language, without a target. Filler words and the script match are built for English."
+                            : `Words a minute is counted in this language, without a target. Filler words${own ? "" : " and the script match"} are built for English.`
                         } In Chrome, the browser sends the audio to Google to write down your words. The transcript stays with your saved review in this browser.`}
                   </p>
                 </div>
@@ -182,11 +253,11 @@ export function PracticeRoom() {
                   ) : askForWords ? (
                     <>
                       <Button type="button" ref={startButton} aria-describedby="words-choice" className="h-auto min-h-11 rounded-full px-5 py-2 text-base whitespace-normal"
-                        onClick={() => void session.start(true)} disabled={session.busy}>
+                        onClick={() => begin(true)} disabled={session.busy}>
                         Turn on transcription and start
                       </Button>
                       <Button type="button" variant="outline" className="h-11 rounded-full px-5 text-base"
-                        onClick={() => void session.start(false)} disabled={session.busy}>
+                        onClick={() => begin(false)} disabled={session.busy}>
                         Start without it
                       </Button>
                       {exampleButton("max-lg:hidden")}
@@ -194,10 +265,10 @@ export function PracticeRoom() {
                   ) : (
                     <>
                       <Button type="button" ref={startButton} className="h-11 rounded-full px-5 text-base"
-                        onClick={() => void session.start()} disabled={session.busy}>
+                        onClick={() => begin()} disabled={session.busy}>
                         {session.busy ? "Opening the microphone…" : "Start microphone"}
                       </Button>
-                      {exampleButton("")}
+                      {!own && exampleButton("")}
                     </>
                   )}
                 </div>
@@ -234,7 +305,7 @@ export function PracticeRoom() {
             </p>
           </section>
 
-          <div className="lg:sticky lg:top-4">
+          {(!own || session.phase === "live") && <div className="lg:sticky lg:top-4">
             <MeterWell
               live={session.live}
               pinned={session.pinned}
@@ -242,9 +313,64 @@ export function PracticeRoom() {
               onPin={session.pinLevel}
               pinEnabled={session.phase === "live" && !session.busy && !session.example}
             />
-          </div>
+          </div>}
+        </div>
+      )}
+
+      {writing && (
+        <div className="mt-8 max-w-3xl border-t border-border pt-5">
+          <h2 className="text-base font-medium">Or practice one skill</h2>
+          {drillButtons}
         </div>
       )}
     </div>
+  );
+}
+
+const TARGETS = [30, 60, 90, 120, 180, 300];
+
+function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
+  box: React.Ref<HTMLTextAreaElement>;
+  words: string;
+  onWords: (words: string) => void;
+  targetMs: number | null;
+  onTarget: (ms: number | null) => void;
+  missing: boolean;
+}) {
+  return (
+    <>
+      <label htmlFor="own-words" className="text-sm font-medium">Your script, or the question you expect</label>
+      <textarea
+        id="own-words"
+        ref={box}
+        value={words}
+        rows={4}
+        aria-invalid={missing}
+        aria-describedby={missing ? "own-words-missing" : "own-words-kept"}
+        onChange={(event) => onWords(event.target.value)}
+        placeholder="Tell me about a time you failed."
+        className="mt-2 block field-sizing-content max-h-[50vh] min-h-32 w-full resize-y rounded-xl border border-input bg-background px-4 py-3 font-serif text-[1.3rem] leading-snug placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      />
+      {missing && (
+        <p id="own-words-missing" role="alert" className="mt-2 text-sm text-clay">
+          Type the question or paste your script first.
+        </p>
+      )}
+      <label className="mt-3 inline-flex items-center gap-2 text-sm pointer-coarse:min-h-11">
+        <span className="text-muted-foreground">Target time</span>
+        <select
+          value={targetMs ?? ""}
+          onChange={(event) => onTarget(event.target.value ? Number(event.target.value) : null)}
+          className="rounded-md border border-border bg-paper px-2 py-1 text-sm pointer-coarse:min-h-11"
+        >
+          <option value="">None</option>
+          {TARGETS.map((seconds) => <option key={seconds} value={seconds * 1000}>{formatClock(seconds * 1000)}</option>)}
+        </select>
+      </label>
+      <p id="own-words-kept" className="mt-3 max-w-[70ch] text-sm leading-relaxed text-muted-foreground">
+        Your last two takes stay in this page so you can listen back. Cadence does not save or send them, and they are
+        gone when you close it. Your words are saved with your review in this browser.
+      </p>
+    </>
   );
 }

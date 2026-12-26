@@ -47,6 +47,7 @@ async function speechService(page: Page, said: Said, finishMs: number | null, la
 
 test("an even reader is told so, hears nothing wrong on the way, and gets it saved", async ({ page }) => {
   await page.goto("/");
+  await drill(page, "Level");
   await button(page, "Start microphone").click();
   const line = page.locator(".dock [aria-live]");
   const caption = page.locator("aside");
@@ -84,6 +85,7 @@ test("a pass goes on when the browser slows its timers, as it does behind anothe
     window.setInterval = ((run: TimerHandler, ms = 0) => every(run, Math.max(1000, ms))) as typeof window.setInterval;
   });
   await page.goto("/");
+  await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(8000);
   await stop(page);
@@ -98,6 +100,7 @@ test("a slow speech service costs no words, and the person need not wait for it"
     { at: 6000, text: "we were on the tramp again", final: false },
   ], null);
   await page.goto("/");
+  await drill(page, "Level");
   await page.getByLabel("Transcribe my words").check();
   await button(page, "Start microphone").click();
   await page.waitForTimeout(7000);
@@ -114,6 +117,7 @@ test("a slow speech service costs no words, and the person need not wait for it"
 test("last words that arrive after three seconds are in the review", async ({ page }) => {
   await speechService(page, [{ at: 3000, text: "we remained several months but soon we were", final: true }], 3000, "on the tramp again");
   await page.goto("/");
+  await drill(page, "Level");
   await page.getByLabel("Transcribe my words").check();
   await button(page, "Start microphone").click();
   await page.waitForTimeout(6000);
@@ -188,6 +192,7 @@ test("a muted microphone is named within a few seconds and in the review", async
     navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
   });
   await page.goto("/");
+  await drill(page, "Level");
   await button(page, "Start microphone").click();
   await expect(page.getByText("I hear nothing from this microphone. Check that it is not muted.")).toBeVisible({ timeout: 5000 });
   await stop(page);
@@ -203,6 +208,7 @@ test("a full browser says so and points to the export", async ({ page }) => {
     };
   });
   await page.goto("/");
+  await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(6000);
   await stop(page);
@@ -219,6 +225,7 @@ test("a pass that reaches six minutes warns first and says why it ended", async 
     Object.assign(window, { skip: (ms: number) => { ahead += ms; } });
   });
   await page.goto("/");
+  await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(6000);
   const skip = (ms: number) => page.evaluate((by) => (window as unknown as { skip: (ms: number) => void }).skip(by), ms);

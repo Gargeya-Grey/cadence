@@ -1,5 +1,6 @@
 import { createGate, type GateState } from "./signal";
 import { analyzeFrame, pitchFactorFor } from "./frame";
+import { recordStream, type Recording } from "./recorder";
 import type { Sample } from "../coach/metrics";
 
 const TICK_MS = 50;
@@ -25,8 +26,9 @@ export class VoiceEngine {
   private lastAt = 0;
   private startedAt = 0;
   private stopped = false;
+  private recording: Recording | null = null;
 
-  async start(onSample: (sample: Sample) => void, onInputEnded: () => void): Promise<void> {
+  async start(onSample: (sample: Sample) => void, onInputEnded: () => void, keepSound = false): Promise<void> {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       throw new Error("This browser has no microphone API.");
     }
@@ -51,6 +53,8 @@ export class VoiceEngine {
     input.addEventListener("ended", () => {
       if (!this.stopped) onInputEnded();
     }, { once: true });
+
+    if (keepSound) this.recording = recordStream(stream);
 
     const context = new AudioContext();
     this.context = context;
@@ -125,8 +129,15 @@ export class VoiceEngine {
     }
   }
 
+  /** The sound of this pass, once it is stopped. Null when it was not kept. */
+  async sound(): Promise<Blob | null> {
+    return this.recording ? this.recording.finish() : null;
+  }
+
   stop(): void {
     this.stopped = true;
+    // Before the tracks end, so the last word is in it.
+    void this.recording?.finish();
     window.clearInterval(this.timer);
     this.timer = 0;
     this.stream?.getTracks().forEach((track) => track.stop());

@@ -7,14 +7,20 @@ test("canceling before permission resolves releases the late stream", async (t) 
   const stopTrack = mock.fn();
   let grant!: (stream: MediaStream) => void;
   const request = new Promise<MediaStream>((resolve) => { grant = resolve; });
-  t.mock.getter(globalThis, "navigator", () => ({
-    mediaDevices: { getUserMedia: () => request },
-  }) as unknown as Navigator);
-  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const originals = (["navigator", "window"] as const).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  // Node 20 has no global navigator, so there is nothing there to mock.
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: () => request } },
+  });
   Object.defineProperty(globalThis, "window", { configurable: true, value: { clearInterval } });
   t.after(() => {
-    if (original) Object.defineProperty(globalThis, "window", original);
-    else Reflect.deleteProperty(globalThis, "window");
+    for (const [name, original] of originals) {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    }
   });
   const engine = new VoiceEngine();
   const onSample = mock.fn();

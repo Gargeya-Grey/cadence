@@ -76,7 +76,12 @@ test("a person brings a question, hears both takes, and can say the second was b
   const first = await soundOf(page, 0);
   expect(first.seconds).toBeGreaterThan(12);
   expect(first.start - first.end).toBeGreaterThan(6);
-  await button(page, "Pause take 1").click();
+  // Leaving stops the voice, and coming back does not start it again.
+  await page.getByRole("link", { name: "Method" }).click();
+  await page.getByRole("link", { name: "Practice" }).click();
+  await expect(button(page, "Play take 1")).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(button(page, "Play take 1")).toBeVisible();
   await button(page, "Show my note").click();
   const note = page.getByRole("heading", { level: 2 });
   await expect(note).toContainText("ended quieter than it began");
@@ -91,7 +96,7 @@ test("a person brings a question, hears both takes, and can say the second was b
 
   await button(page, "Say it again").click();
   await expect(page.locator(".reading")).toHaveText(QUESTION);
-  await expect(page.locator("article")).toContainText("Bring the last sentence up");
+  await expect(page.locator("article:visible")).toContainText("Bring the last sentence up");
   await speak(page);
 
   await expect(page.getByRole("heading", { name: "Which take would you keep?" })).toBeFocused();
@@ -150,7 +155,7 @@ test("a try that is too short keeps the first take and its note", async ({ page 
   await speak(page, 1200);
   await expect(page.getByRole("heading", { level: 2 })).toContainText("Too little speech");
   await button(page, "Say it again").click();
-  await expect(page.locator("article")).toContainText("Bring the last sentence up");
+  await expect(page.locator("article:visible")).toContainText("Bring the last sentence up");
 });
 
 test("a browser that cannot record still gives the note", async ({ page }) => {

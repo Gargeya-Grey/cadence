@@ -12,6 +12,8 @@ export function TakePlayer({ take, autoPlay = false }: { take: Take; autoPlay?: 
   const [played, setPlayed] = useState(0);
   const [broken, setBroken] = useState(false);
   const { sound, outline, number } = take;
+  /** Coming back from another page reconnects the player, and must not start the voice again. */
+  const started = useRef(false);
   const lengthMs = take.review.durationMs;
 
   useEffect(() => {
@@ -19,7 +21,10 @@ export function TakePlayer({ take, autoPlay = false }: { take: Take; autoPlay?: 
     if (!player || !sound) return;
     const url = URL.createObjectURL(sound);
     player.src = url;
-    if (autoPlay) void player.play().catch(() => {});
+    if (autoPlay && !started.current) {
+      started.current = true;
+      void player.play().catch(() => {});
+    }
     return () => {
       player.pause();
       player.removeAttribute("src");

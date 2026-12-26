@@ -74,3 +74,39 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+
+  publish:
+    name: Publish to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build plain files
+        run: npm run build
+        env:
+          PUBLISH_UNDER: /cadence
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

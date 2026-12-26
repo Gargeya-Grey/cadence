@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { TranscriptText } from "@/components/transcript-text";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,7 @@ export function ProgressBoard() {
           <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-muted-foreground">
             Take your passes out of this browser to check the scores against a listener, the way the
             {" "}
-            <a href="/method" className="underline underline-offset-2 hover:text-foreground">Method</a> page suggests.
+            <Link href="/method" className="underline underline-offset-2 hover:text-foreground">Method</Link> page suggests.
           </p>
         </div>
       )}

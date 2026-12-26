@@ -26,6 +26,8 @@ export function PracticeRoom() {
     previousPhase.current = session.phase;
   }, [session.phase]);
 
+  /** Until the page's code arrives, the browser would throw away what is typed or tapped. */
+  const waking = session.canTranscribe === null;
   const own = session.drill.id === "own";
   /** The words are fixed from the first note until the person asks for new ones, so two takes can be compared. */
   const writing = own && session.phase === "ready" && session.takes.length === 0 && !session.retryNote;
@@ -149,6 +151,7 @@ export function PracticeRoom() {
                   targetMs={session.targetMs}
                   onTarget={session.setTargetMs}
                   missing={needsText}
+                  waking={waking}
                 />
               ) : (
                 <>
@@ -266,7 +269,7 @@ export function PracticeRoom() {
                   ) : (
                     <>
                       <Button type="button" ref={startButton} className="h-11 rounded-full px-5 text-base"
-                        onClick={() => begin()} disabled={session.busy}>
+                        onClick={() => begin()} disabled={session.busy || waking}>
                         {session.busy ? "Opening the microphone…" : "Start microphone"}
                       </Button>
                       {!own && exampleButton("")}
@@ -330,13 +333,14 @@ export function PracticeRoom() {
 
 const TARGETS = [30, 60, 90, 120, 180, 300];
 
-function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
+function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing, waking }: {
   box: React.Ref<HTMLTextAreaElement>;
   words: string;
   onWords: (words: string) => void;
   targetMs: number | null;
   onTarget: (ms: number | null) => void;
   missing: boolean;
+  waking: boolean;
 }) {
   return (
     <>
@@ -345,6 +349,7 @@ function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
         id="own-words"
         ref={box}
         value={words}
+        readOnly={waking}
         rows={4}
         aria-invalid={missing}
         aria-describedby={missing ? "own-words-missing" : "own-words-kept"}
@@ -361,6 +366,7 @@ function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
         <span className="text-muted-foreground">Target time</span>
         <select
           value={targetMs ?? ""}
+          disabled={waking}
           onChange={(event) => onTarget(event.target.value ? Number(event.target.value) : null)}
           className="rounded-md border border-border bg-paper px-2 py-1 text-sm pointer-coarse:min-h-11"
         >

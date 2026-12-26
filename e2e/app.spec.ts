@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test("the practice room renders with every drill", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByRole("heading", { name: "What do you need to say?" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Your script, or the question you expect" })).toBeVisible();
   const drills = page.getByRole("group", { name: "Drills" });
@@ -16,7 +16,7 @@ test("the practice room renders with every drill", async ({ page }) => {
 });
 
 test("navigates between Practice, Progress, and Method", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(page.getByRole("heading", { name: "Practice history" })).toBeVisible();
   await page.getByRole("link", { name: "Method" }).click();
@@ -28,7 +28,7 @@ test("navigates between Practice, Progress, and Method", async ({ page }) => {
 });
 
 test("the Level example plays through to a review without a microphone", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Level", exact: true }).click();
   await page.getByRole("button", { name: "Watch the Level example" }).click();
   // The example is a ~12s synthetic playback; the review replaces the room.
@@ -67,14 +67,14 @@ test("a saved session shows on Progress with an export", async ({ page }) => {
     };
     window.localStorage.setItem("cadence.sessions.v1", JSON.stringify([session]));
   });
-  await page.goto("/progress");
+  await page.goto("./progress");
   await expect(page.getByRole("heading", { name: "Practice history" })).toBeVisible();
   await expect(page.getByText("Hold the level through the last word.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Export as JSON" })).toBeVisible();
 });
 
 test("an unknown route shows the not-found page", async ({ page }) => {
-  await page.goto("/not-a-real-page");
+  await page.goto("./not-a-real-page");
   await expect(page.getByRole("heading", { name: "That page is not here." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to practice" })).toBeVisible();
 });

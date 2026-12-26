@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
  * the page-level audits cannot reach without a microphone.
  */
 test("a real microphone pass runs the engine, audits the live meters, and reaches a review", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Level", exact: true }).click();
   await page.getByRole("button", { name: "Start microphone" }).click();
 

@@ -46,7 +46,7 @@ async function speechService(page: Page, said: Said, finishMs: number | null, la
 }
 
 test("an even reader is told so, hears nothing wrong on the way, and gets it saved", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await button(page, "Start microphone").click();
   const line = page.locator(".dock [aria-live]");
@@ -68,7 +68,7 @@ test("an even reader is told so, hears nothing wrong on the way, and gets it sav
 });
 
 test("Unrush counts the pauses without a transcript", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Unrush");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(SPOKEN);
@@ -84,7 +84,7 @@ test("a pass goes on when the browser slows its timers, as it does behind anothe
     const every = window.setInterval.bind(window);
     window.setInterval = ((run: TimerHandler, ms = 0) => every(run, Math.max(1000, ms))) as typeof window.setInterval;
   });
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(8000);
@@ -99,7 +99,7 @@ test("a slow speech service costs no words, and the person need not wait for it"
     { at: 3000, text: "we remained several months but soon", final: true },
     { at: 6000, text: "we were on the tramp again", final: false },
   ], null);
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await page.getByLabel("Transcribe my words").check();
   await button(page, "Start microphone").click();
@@ -116,7 +116,7 @@ test("a slow speech service costs no words, and the person need not wait for it"
 
 test("last words that arrive after three seconds are in the review", async ({ page }) => {
   await speechService(page, [{ at: 3000, text: "we remained several months but soon we were", final: true }], 3000, "on the tramp again");
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await page.getByLabel("Transcribe my words").check();
   await button(page, "Start microphone").click();
@@ -127,7 +127,7 @@ test("last words that arrive after three seconds are in the review", async ({ pa
 });
 
 test("a Diction reading without its last word still gets a score", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Diction");
   const script = (await page.locator(".reading").textContent()) ?? "";
   await speechService(page, [{ at: 4000, text: script.split(" ").slice(0, -1).join(" "), final: true }], 100);
@@ -143,7 +143,7 @@ test("a Diction reading without its last word still gets a score", async ({ page
 
 test("Warmth hands Hindi words back with a question, and keeps it through the next try", async ({ page }) => {
   await speechService(page, [{ at: 3000, text: "मुझे खेद है कि आप अकेले थे", final: true }], 100);
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Warmth");
   await page.getByLabel("Language").selectOption("hi-IN");
   await expect(page.locator(".dock")).toContainText("sends the audio to Google");
@@ -164,7 +164,7 @@ test("Warmth hands Hindi words back with a question, and keeps it through the ne
 
 for (const name of ["Diction", "Warmth"]) {
   test(`${name} without transcription still ends with a note`, async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await drill(page, name);
     await button(page, "Start without it").click();
     await page.waitForTimeout(8000);
@@ -180,7 +180,7 @@ test("a browser that cannot transcribe says so before the start", async ({ page 
   await page.addInitScript(() => {
     for (const name of ["SpeechRecognition", "webkitSpeechRecognition"]) Reflect.deleteProperty(window, name);
   });
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Diction");
   await expect(page.getByText("This browser cannot write down your words.")).toBeVisible();
   await expect(button(page, "Start microphone")).toBeVisible();
@@ -191,7 +191,7 @@ test("a muted microphone is named within a few seconds and in the review", async
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
   });
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await button(page, "Start microphone").click();
   await expect(page.getByText("I hear nothing from this microphone. Check that it is not muted.")).toBeVisible({ timeout: 5000 });
@@ -207,13 +207,13 @@ test("a full browser says so and points to the export", async ({ page }) => {
       write.call(this, key, value);
     };
   });
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(6000);
   await stop(page);
   await expect(page.getByText(/storage is full/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Export your passes" })).toHaveAttribute("href", "/progress");
+  await expect(page.getByRole("link", { name: "Export your passes" })).toHaveAttribute("href", /\/progress\/?$/);
 });
 
 test("a pass that reaches six minutes warns first and says why it ended", async ({ page }) => {
@@ -224,7 +224,7 @@ test("a pass that reaches six minutes warns first and says why it ended", async 
     performance.now = () => now() + ahead;
     Object.assign(window, { skip: (ms: number) => { ahead += ms; } });
   });
-  await page.goto("/");
+  await page.goto("./");
   await drill(page, "Level");
   await button(page, "Start microphone").click();
   await page.waitForTimeout(6000);
@@ -239,7 +239,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("start, stop, and the live line stay in reach, and nothing small to tap", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     for (const name of ["Level", "Diction"]) {
       await drill(page, name);
       const start = button(page, name === "Level" ? "Start microphone" : "Turn on transcription and start");

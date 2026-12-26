@@ -244,6 +244,13 @@ test.describe("on a phone", () => {
     );
     expect(small).toEqual([]);
 
+    await page.setViewportSize({ width: 320, height: 640 });
+    await drill(page, "Diction");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const wide = await button(page, "Turn on transcription and start").evaluate((item) => item.scrollWidth > item.clientWidth);
+    expect(wide).toBe(false);
+    await page.setViewportSize({ width: 390, height: 844 });
+
     await drill(page, "Level");
     await button(page, "Start microphone").click();
     await expect(page.locator(".reading")).toBeInViewport({ ratio: 1 });

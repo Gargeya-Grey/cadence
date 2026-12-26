@@ -107,6 +107,31 @@ describe("reviewSession", () => {
     });
   }
 
+  it("never tells a person to turn on what is on already, or what their browser lacks", () => {
+    const pass = (transcript: string, transcription: "on" | "off" | "unavailable") => reviewSession({
+      samples: steady(6), words: [], transcript, drill: drillById("diction"), pinnedLevel: null, transcription,
+    }).nextReason;
+    assert.match(pass("", "off"), /turn on transcription/i);
+    assert.match(pass("Red leather", "on"), /too few words/i);
+    assert.match(pass("", "unavailable"), /this browser cannot/i);
+    for (const reason of [pass("Red leather", "on"), pass("", "unavailable")]) {
+      assert.doesNotMatch(reason, /turn on|no words were written/i);
+    }
+  });
+
+  it("notices twenty seconds without a pause in every drill and language", () => {
+    const words = Array.from({ length: 40 }, (_, i) => ({ text: "word", t: 450 + (i + 1) * 480 }));
+    for (const [english, said] of [[true, words], [false, words], [true, []]] as const) {
+      for (const id of ["level", "unrush", "warmth", "open"]) {
+        const review = reviewSession({
+          samples: steady(20), words: [...said], transcript: said.map((word) => word.text).join(" "),
+          drill: drillById(id), pinnedLevel: null, english,
+        });
+        assert.ok([review.headline, ...review.notes].some((note) => /seconds without a pause|no pauses/i.test(note)), `${id} ${english}`);
+      }
+    }
+  });
+
   it("asks one question about a person's own first words, and never scores them", () => {
     const warm = (transcript: string) =>
       reviewSession({ samples: steady(8), words: [], transcript, drill: drillById("warmth"), pinnedLevel: null });

@@ -30,7 +30,7 @@ export default function MethodPage() {
       <Section title="Pauses">
         A pause is a silence of at least four tenths of a second between words. Unrush counts them against the
         sentences in its passage, and no transcript is needed. In every drill, more than twelve seconds without a
-        pause is worth a note once your words are counted. When your voice is less than about 22 decibels above the
+        pause is worth a note. When your voice is less than about 22 decibels above the
         room, soft syllables look like pauses, so Cadence says the room was too loud and gives no count.
       </Section>
 

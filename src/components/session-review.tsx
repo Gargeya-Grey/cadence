@@ -59,7 +59,9 @@ export function SessionReview({
           {drill.name} · {formatClock(review.durationMs)}
         </p>
       )}
-      {partialTranscript && <p role="status" className="mt-3 text-sm">Transcription was interrupted. Only acoustic measurements count for this review.</p>}
+      {partialTranscript && <p role="status" className="mt-3 text-sm">{wordsFirst
+        ? "Transcription was interrupted. Some of your words may be missing here."
+        : "Transcription was interrupted. Only acoustic measurements count for this review."}</p>}
       {inputEnded && <p role="status" className="mt-3 text-sm">Microphone input ended. This review covers the part captured.</p>}
       {timedOut && <p role="status" className="mt-3 text-sm">This pass ended by itself at six minutes, the longest Cadence listens at one time.</p>}
       {review.unheardMs > 1000 && !review.insufficient && (

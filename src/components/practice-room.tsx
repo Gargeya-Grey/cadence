@@ -181,7 +181,7 @@ export function PracticeRoom() {
                     )
                   ) : askForWords ? (
                     <>
-                      <Button type="button" ref={startButton} aria-describedby="words-choice" className="h-11 rounded-full px-5 text-base"
+                      <Button type="button" ref={startButton} aria-describedby="words-choice" className="h-auto min-h-11 rounded-full px-5 py-2 text-base whitespace-normal"
                         onClick={() => void session.start(true)} disabled={session.busy}>
                         Turn on transcription and start
                       </Button>

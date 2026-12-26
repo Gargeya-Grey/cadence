@@ -42,6 +42,17 @@ describe("pauseReport", () => {
     assert.equal(report?.longestMs, 1100);
   });
 
+  it("does not fill a part the browser did not hear with speech or with a pause", () => {
+    const missing = (samples: Sample[], from: number, to: number) => samples.filter(({ t }) => t <= from || t >= to);
+    const middle = pauseReport(missing(turns(1, 15, 1), 5000, 9000));
+    assert.equal(middle?.count, 0);
+    assert.deepEqual(middle?.stretch, { startMs: 9000, ms: 7000 });
+    // The hole starts in a silence and ends in the next words.
+    assert.equal(pauseReport(missing(turns(1, 3, 2, 3, 1), 5000, 7000))?.count, 0);
+    const start = pauseReport(missing(turns(5, 4, 1), 100, 5050));
+    assert.equal(start?.startMs, 5050);
+  });
+
   it("has nothing to say about silence", () => {
     assert.equal(pauseReport([]), null);
     assert.equal(pauseReport(turns(5)), null);

@@ -115,6 +115,7 @@ function slowService(t: import("node:test").TestContext) {
     static current: Recognizer;
     onresult?: (event: unknown) => void;
     onend?: () => void;
+    onerror?: (event: unknown) => void;
     constructor() { Recognizer.current = this; }
     start() {}
     stop() {}
@@ -169,4 +170,25 @@ test("the person can stop waiting for the last words", (t) => {
   handle.finishNow();
   t.mock.timers.tick(10_000);
   assert.deepEqual(events, ["almost done", "review"]);
+});
+
+test("a service that fails after Stop costs no words and no wait", (t) => {
+  for (const error of ["network", "aborted", "no-speech"]) {
+    const { handle, events, service } = slowService(t);
+    service.hear("the first part", true);
+    service.hear("and the la", false);
+    handle.finish(() => events.push("review"));
+    service.onerror?.({ error });
+    if (error === "no-speech") service.onend?.();
+    assert.deepEqual(events, ["the first part", "and the la", "review"], error);
+    t.mock.timers.reset();
+  }
+});
+
+test("a service that fails during a pass keeps the words it had heard", (t) => {
+  const { events, service } = slowService(t);
+  service.hear("and the la", false);
+  service.onerror?.({ error: "network" });
+  assert.equal(events[0], "and the la");
+  assert.match(events[1], /^status: /);
 });

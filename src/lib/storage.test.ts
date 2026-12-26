@@ -185,6 +185,7 @@ describe("browser practice history", () => {
     assert.equal(getComparableScores(open, [latest, { ...older, scoringVersion: 2 }]), null);
     assert.equal(getComparableScores(open, [latest, { ...older, language: "de-DE" }]), null);
     assert.equal(getComparableScores(open, [latest, { ...older, transcript: "" }]), null);
+    assert.equal(getComparableScores(open, [latest, { ...older, transcriptInterrupted: true }]), null);
     assert.equal(getComparableScores(open, [latest, older])?.earlier.overall, 70);
   });
 

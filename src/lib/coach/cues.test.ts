@@ -88,6 +88,19 @@ function linesDuring(samples: Sample[], drillId: string, note: Practising | null
   return lines;
 }
 
+it("says the time that is left once, while it is true", () => {
+  let memory = QUIET;
+  const said: number[] = [];
+  for (let now = PASS_LIMIT_MS - 40_000; now < PASS_LIMIT_MS; now += 90) {
+    const live = blankLive({ elapsedMs: now, speechMs: 300_000, speakingNow: true });
+    const next = stepCue(memory, pickCue(live, drillById("open")), now);
+    if (next.showing?.id === "time" && memory.showing?.id !== "time") said.push(PASS_LIMIT_MS - now);
+    memory = next;
+  }
+  assert.equal(said.length, 1);
+  assert.ok(said[0] > 29_000 && said[0] <= 30_000, `${said[0]}`);
+});
+
 describe("the screen while 40 real readers speak", () => {
   it("says at most three lines a minute", () => {
     for (const drillId of ["level", "unrush", "open"]) {

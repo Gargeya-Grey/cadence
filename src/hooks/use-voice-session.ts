@@ -89,6 +89,7 @@ export function useVoiceSession() {
   const generation = useRef(0);
   const arming = useRef(false);
   const languageRef = useRef(language);
+  const transcriptionRef = useRef<"on" | "off" | "unavailable">("off");
   /** The one note, kept in view for the whole next try. */
   const [retryNote, setRetryNote] = useState<{ text: string; practising: Practising | null } | null>(null);
   const retryNoteRef = useRef(retryNote);
@@ -164,6 +165,7 @@ export function useVoiceSession() {
       drill: drillRef.current,
       pinnedLevel: pinnedRef.current,
       script: scriptRef.current,
+      transcription: transcriptionRef.current,
       english: exampleRef.current || languageSupportsWording(languageRef.current),
     };
   }
@@ -265,6 +267,7 @@ export function useVoiceSession() {
   async function start(withWords = transcriptOn) {
     if (phaseRef.current !== "ready" || arming.current) return;
     setTranscriptOn(withWords);
+    transcriptionRef.current = !recognitionAvailable() ? "unavailable" : withWords ? "on" : "off";
     arming.current = true;
     setBusy(true);
     setError(null);

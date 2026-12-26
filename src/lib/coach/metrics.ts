@@ -1,7 +1,7 @@
 import { clamp, median, stdev } from "../audio/signal";
 import { drillById, type DimensionId, type Drill, type DrillId } from "../drills";
 import { formatClock } from "../format";
-import { pauseReport, STRETCH_LIMIT_MS, type PauseReport } from "./pauses";
+import { FRAME_GAP_MS, pauseReport, STRETCH_LIMIT_MS, type PauseReport } from "./pauses";
 import { alignScript, countSentences, findFillers, openingWords, originalWord } from "./text";
 import { levelOf, SWING_LIMIT_DB, voiceIn, volumeReport, type VolumeReport } from "./volume";
 
@@ -89,6 +89,8 @@ export type PassInput = {
   transcriptInterrupted?: boolean;
   /** Fillers, script match and the words-a-minute targets are built for English. */
   english?: boolean;
+  /** Whether the person's words could be written down during this pass. */
+  transcription?: "on" | "off" | "unavailable";
 };
 
 /** Everything under this is a muted or dead input. Real rooms are louder. */
@@ -177,13 +179,14 @@ export function reviewSession(input: PassInput): Review {
   const { drill, samples, english = true } = input;
   const transcript = input.transcriptInterrupted ? "" : input.transcript;
   const volume = volumeReport(samples);
+  const pauses = pauseReport(samples);
   const insufficient = live.speechMs < 2500 || volume == null;
   const speaking = samples.filter((sample) => sample.speaking);
   const clipRate = speaking.filter((sample) => sample.clipped).length / Math.max(1, speaking.length);
 
   const readings: Reading[] = [
     readVolume(volume, live.snrDb, clipRate),
-    readPace(live.paceWpm, pauseReport(samples), drill, english, input.script),
+    readPace(live.paceWpm, pauses, drill, english, input.script),
     readMelody(live),
   ];
   const script = english ? activeScript(drill, input.script) : "";
@@ -198,7 +201,7 @@ export function reviewSession(input: PassInput): Review {
       ? CLIPPED
       : drill.id === "warmth"
         ? readBack(input.transcript)
-        : aboutTheDrill(readings, drill, live, english, alignment != null) ?? {
+        : aboutTheDrill(readings, drill, live, input, alignment != null) ?? {
             headline: focus?.note ?? steadyLine(drill, live, readings),
             carry: focus != null,
             practising: focus?.practising,
@@ -221,6 +224,7 @@ export function reviewSession(input: PassInput): Review {
       ...readings
         .filter((reading) => reading.score != null && reading.score < GOOD && reading.note !== verdict.headline)
         .map((reading) => reading.note),
+      ...unscoredStretch(readings, pauses),
       ...fillerNote(fillers),
     ].slice(0, 3),
     overall: verdict.scored ? weightedOverall(readings, drill) : null,
@@ -262,9 +266,6 @@ export function edgeScore(ratio: number): number {
   if (!Number.isFinite(ratio) || ratio <= 0) return 0;
   return Math.round(clamp((Math.log10(ratio) + 1.7) * 62, 0, 100));
 }
-
-/** The time between two readings of the microphone that belong together. */
-const FRAME_GAP_MS = 400;
 
 function speechDuration(samples: Sample[]): number {
   let ms = 0;
@@ -378,7 +379,7 @@ function readPace(
   if (stretchMs > STRETCH_LIMIT_MS && (measuresPauses || options.length > 0)) {
     options.push({
       score: 78 - (stretchMs - STRETCH_LIMIT_MS) / 400,
-      note: `You spoke for ${Math.round(stretchMs / 1000)} seconds without a pause. Stop for a breath where a sentence ends.`,
+      note: stretchNote(stretchMs),
       practising: "pauses",
     });
   }
@@ -412,6 +413,16 @@ function readPace(
     note: worst?.note ?? "",
     practising: worst?.practising ?? null,
   };
+}
+
+function stretchNote(ms: number): string {
+  return `You spoke for ${Math.round(ms / 1000)} seconds without a pause. Stop for a breath where a sentence ends.`;
+}
+
+/** Without counted English words the pace has no score, and a long stretch is still worth saying. */
+function unscoredStretch(readings: Reading[], pauses: PauseReport | null): string[] {
+  const unscored = readings.some((reading) => reading.id === "pace" && reading.score == null);
+  return unscored && pauses && pauses.stretch.ms > STRETCH_LIMIT_MS ? [stretchNote(pauses.stretch.ms)] : [];
 }
 
 function pauseFact(sentences: number, count: number): string {
@@ -522,7 +533,7 @@ function aboutTheDrill(
   readings: Reading[],
   drill: Drill,
   live: LiveSnapshot,
-  english: boolean,
+  { english = true, transcription = "off" }: PassInput,
   compared: boolean,
 ): Verdict | null {
   const pace = readings.find((reading) => reading.id === "pace");
@@ -541,9 +552,15 @@ function aboutTheDrill(
   const focus = coachingFocus(readings, drill);
   return {
     headline: focus?.note ?? steadyLine(drill, live, readings),
-    reason: english
-      ? "This note is about your voice only, because no words were written down. Turn on transcription to compare your reading with the passage."
-      : "This note is about your voice only. Comparing your reading with the passage works in English.",
+    reason: `This note is about your voice only. ${
+      !english
+        ? "Comparing your reading with the passage works in English."
+        : {
+            on: "Too few words were written down to compare your reading with the passage.",
+            off: "Turn on transcription to compare your reading with the passage.",
+            unavailable: "This browser cannot write down your words to compare them with the passage.",
+          }[transcription]
+    }`,
     carry: focus != null,
     practising: focus?.practising,
   };

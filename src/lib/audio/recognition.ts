@@ -74,6 +74,8 @@ export function startRecognition(handlers: {
   let lastRestart = 0;
   /** Words the service has heard and not settled yet. */
   let unfinished = "";
+  let stopped = false;
+  let complete = () => {};
 
   session.onresult = (event) => {
     if (!live) return;
@@ -98,6 +100,9 @@ export function startRecognition(handlers: {
 
   session.onerror = (event) => {
     if (!live || event.error === "no-speech") return;
+    // After Stop there is nothing left to interrupt. The words so far are the transcript.
+    if (stopped) return complete();
+    keepUnfinished();
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       live = false;
       handlers.onStatus("Transcription is blocked in this browser. Loudness, pace, and melody still run.");
@@ -146,10 +151,10 @@ export function startRecognition(handlers: {
     }
   }
 
-  let complete = () => {};
   return {
     stop: abort,
     finish(onComplete) {
+      stopped = true;
       let done = false;
       complete = () => {
         if (done) return;

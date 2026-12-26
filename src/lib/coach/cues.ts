@@ -65,7 +65,8 @@ export function pickCue(
     return alert("muted", "I hear nothing from this microphone. Check that it is not muted.", true);
   }
   if (live.clippedRecently) return alert("clip", "The microphone is clipping. Move back a little.");
-  if (live.elapsedMs >= PASS_LIMIT_MS - LAST_CALL_MS) {
+  const left = PASS_LIMIT_MS - live.elapsedMs;
+  if (left <= LAST_CALL_MS && left > LAST_CALL_MS - SHOWN_MS) {
     return alert("time", "Thirty seconds left. A pass ends at six minutes.");
   }
   if (live.elapsedMs >= 8000 && live.speechMs < 400) {

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, Literata, IBM_Plex_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
@@ -18,8 +18,11 @@ const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: "400", variable: "--fon
 export const metadata: Metadata = {
   title: "Cadence — voice practice",
   description:
-    "A practice room that listens for loudness, pace, rashness, melody, articulation, and warmth, then tells you the one thing to change.",
+    "A practice room that listens for your volume, pace, pauses, and melody, then tells you the one thing to change.",
 };
+
+/** Lets the bottom bar on a phone keep clear of the home indicator. */
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -18,16 +18,17 @@ Speak for a minute. Get one note. Change one thing.
 
 ## What it does
 
-Cadence listens while you speak and coaches six things:
+Cadence listens while you speak and coaches five things:
 
 | Meter | What it measures |
 | --- | --- |
-| **Loudness** | How far you sit from the level you chose, in decibels |
-| **Rashness** | Sudden jumps in loudness once a phrase has already started |
-| **Pace** | Words per minute, and whether you leave a silence |
+| **Loudness** | Whether your volume holds, comparing a few seconds of speech at a time |
+| **Pauses** | How many silences you leave, and the longest stretch without one |
+| **Pace** | Words per minute from the first word to the last, pauses included |
 | **Melody** | How far your pitch moves |
-| **Articulation** | On the Diction drill, how closely your words match the script; otherwise, consonant energy |
-| **Warmth** | Acknowledgement, questions, and blame in the language you actually use |
+| **Articulation** | On the Diction drill, how closely your words match the script |
+
+The Warmth drill has no score. It shows you your own first words and asks one question about them.
 
 Pick a drill, speak for about a minute, then read the one note. Do the drill again and change only that.
 
@@ -43,11 +44,11 @@ An example pass is built in, so you can see the room before you grant the microp
 
 ## Privacy
 
-- Loudness, pitch, rashness, and rhythm are measured **in the browser**. Cadence does not upload your voice and has no account.
-- Transcripts, fillers, diction matching, and warmth use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Transcription starts off. Enable **Transcribe my words** before a pass for English wording feedback. Acoustic coaching still runs.
-- You can pick the **transcription language**. Word pace and the acoustic meters work in any language the recognizer supports; wording feedback (warmth, fillers, script match) is built for English and stays off for other languages.
+- Loudness, pitch, and pauses are measured **in the browser**. Cadence does not upload your voice and has no account.
+- Transcripts, words a minute, fillers, and diction matching use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Transcription starts off. Enable **Transcribe my words** before a pass to have your words counted. Diction and Warmth ask before they start. Without it you still get a note about your voice.
+- You can pick the **transcription language**. Words are counted in every language on the list. Fillers, the script match, and the words-a-minute targets are built for English and stay off for other languages.
 - **Export as JSON** on the Progress page takes your saved passes out of the browser so you can check the scores against a listener.
-- Saved sessions stay in `localStorage` on that browser. Clear them from the Progress page.
+- Saved sessions stay in `localStorage` on that browser, without a limit of ours. When the browser is full, Cadence says so and points to the export. Clear them from the Progress page.
 
 ## Quick start
 
@@ -84,10 +85,15 @@ Node 20 and 22 for every push and pull request (`.github/workflows/ci.yml`).
 
 A second CI job runs the production build in headless Chromium (Playwright): it
 drives a full practice pass through to the review using the built-in example,
-opens a real microphone pass against Chromium's fake audio device to exercise the
-live engine, checks navigation, saved history, and export, runs a CPU-throttled
+opens a real microphone pass with a recorded reader as the microphone to exercise
+the live engine, checks navigation, saved history, and export, runs a CPU-throttled
 main-thread performance check, and runs an axe accessibility audit (WCAG 2.1 AA)
 on the Practice, Progress, Method, review, and live-meter states.
+
+The volume and pause measures are tested on 40 people reading aloud, stored as
+loudness and pitch only (`src/lib/coach/fixtures/voices.json`), and on one 13-second
+recording (`e2e/voice-5694.wav`). Both come from [LibriSpeech](https://www.openslr.org/12/)
+by Vassil Panayotov and others, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Project layout
 
@@ -111,4 +117,4 @@ Next.js, React, TypeScript, Tailwind CSS, Base UI, and the Web Audio and Web Spe
 
 Not a medical evaluation, not a lie detector, and not a verdict on whether you are a kind person. The Method page in the app says what each number is allowed to mean.
 
-The numeric bands are practice heuristics, not thresholds calibrated against listener judgment, and Cadence has not run a calibration study. The Method page lists the research behind its cautious framing and the paired-rehearsal check to run before trusting any score.
+The numeric bands are practice heuristics. The volume and pause limits were tested on recorded readers, but none are calibrated against listener judgment, and Cadence has not run a calibration study. The Method page lists the research behind its cautious framing and the paired-rehearsal check to run before trusting any score.

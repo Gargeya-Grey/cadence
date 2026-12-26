@@ -1,5 +1,11 @@
+/** A slow speech service gets this long to write down the last words. */
+const LAST_WORDS_MS = 6000;
+
 export type RecognitionHandle = {
+  /** Stops listening and waits for the last words. Always completes, late or not. */
   finish: (onComplete: () => void) => void;
+  /** Stops waiting for them. Words still being worked out are kept as they are. */
+  finishNow: () => void;
   stop: () => void;
 };
 
@@ -66,6 +72,8 @@ export function startRecognition(handlers: {
   let live = true;
   let restarts = 0;
   let lastRestart = 0;
+  /** Words the service has heard and not settled yet. */
+  let unfinished = "";
 
   session.onresult = (event) => {
     if (!live) return;
@@ -76,9 +84,17 @@ export function startRecognition(handlers: {
       if (event.results[i].isFinal) finals += `${piece} `;
       else interim += piece;
     }
+    unfinished = interim;
     if (finals.trim()) handlers.onFinal(finals);
     handlers.onInterim(interim);
   };
+
+  function keepUnfinished() {
+    const words = unfinished;
+    unfinished = "";
+    if (words.trim()) handlers.onFinal(words);
+    if (words) handlers.onInterim("");
+  }
 
   session.onerror = (event) => {
     if (!live || event.error === "no-speech") return;
@@ -93,6 +109,7 @@ export function startRecognition(handlers: {
 
   session.onend = () => {
     if (!live) return;
+    keepUnfinished();
     const now = performance.now();
     if (now - lastRestart < 400) restarts += 1;
     else restarts = 0;
@@ -129,29 +146,29 @@ export function startRecognition(handlers: {
     }
   }
 
+  let complete = () => {};
   return {
     stop: abort,
     finish(onComplete) {
-      if (!live) {
-        abort();
-        onComplete();
-        return;
-      }
-      const complete = () => {
+      let done = false;
+      complete = () => {
+        if (done) return;
+        done = true;
+        if (live) keepUnfinished();
         abort();
         onComplete();
       };
+      if (!live) return complete();
       session.onend = complete;
-      deadline = window.setTimeout(() => {
-        handlers.onStatus("The speech service did not finish the transcript.");
-        complete();
-      }, 1200);
+      deadline = window.setTimeout(complete, LAST_WORDS_MS);
       try {
         session.stop();
       } catch {
-        handlers.onStatus("The speech service did not finish the transcript.");
         complete();
       }
+    },
+    finishNow() {
+      complete();
     },
   };
 }

@@ -2,6 +2,21 @@ import { createGate, type GateState } from "./signal";
 import { analyzeFrame, pitchFactorFor } from "./frame";
 import type { Sample } from "../coach/metrics";
 
+const TICK_MS = 50;
+
+/**
+ * Ticks from the audio thread. Chrome slows a page's timers to one a second when
+ * another tab is in front, and a pass then misses most of the voice.
+ */
+const TICKER = `registerProcessor("cadence-ticker", class extends AudioWorkletProcessor {
+  constructor() { super(); this.left = 0; }
+  process(inputs, outputs) {
+    this.left -= outputs[0][0].length;
+    if (this.left <= 0) { this.left += sampleRate * ${TICK_MS / 1000}; this.port.postMessage(0); }
+    return true;
+  }
+});`;
+
 export class VoiceEngine {
   private context: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -55,7 +70,11 @@ export class VoiceEngine {
     this.startedAt = performance.now();
     this.lastAt = this.startedAt;
 
+    let ticked = false;
     const tick = () => {
+      // Ticks that waited behind a busy page arrive together and would all read the same sound.
+      if (this.stopped || (ticked && performance.now() - this.lastAt < TICK_MS / 3)) return;
+      ticked = true;
       analyser.getFloatTimeDomainData(time);
       analyser.getFloatFrequencyData(freq);
       const now = performance.now();
@@ -78,7 +97,32 @@ export class VoiceEngine {
       this.stop();
       return;
     }
-    this.timer = window.setInterval(tick, 50);
+    const startTimer = () => {
+      if (!this.stopped && !this.timer) this.timer = window.setInterval(tick, TICK_MS);
+    };
+    if (!(await this.tickFromAudio(context, tick))) return startTimer();
+    // An audio thread that never ticks must not cost the person their pass.
+    window.setTimeout(() => {
+      if (!ticked) startTimer();
+    }, 1000);
+  }
+
+  private async tickFromAudio(context: AudioContext, tick: () => void): Promise<boolean> {
+    if (!context.audioWorklet) return false;
+    const url = URL.createObjectURL(new Blob([TICKER], { type: "text/javascript" }));
+    try {
+      await context.audioWorklet.addModule(url);
+      if (this.stopped) return true;
+      const ticker = new AudioWorkletNode(context, "cadence-ticker", { numberOfInputs: 0, outputChannelCount: [1] });
+      ticker.port.onmessage = tick;
+      // It plays silence. Without a destination the browser would not run it.
+      ticker.connect(context.destination);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   stop(): void {

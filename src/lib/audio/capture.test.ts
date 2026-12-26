@@ -107,3 +107,66 @@ test("hands the chosen language to the recognizer", (t) => {
   assert.equal(Recognizer.current.lang, "fr-FR");
   handle.stop();
 });
+
+/** A speech service that does not answer after Stop. */
+function slowService(t: import("node:test").TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  class Recognizer {
+    static current: Recognizer;
+    onresult?: (event: unknown) => void;
+    onend?: () => void;
+    constructor() { Recognizer.current = this; }
+    start() {}
+    stop() {}
+    abort() {}
+    hear(text: string, isFinal: boolean) {
+      this.onresult?.({ resultIndex: 0, results: [{ isFinal, 0: { transcript: text } }] });
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { SpeechRecognition: Recognizer, setTimeout, clearTimeout } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  const events: string[] = [];
+  const handle = startRecognition({
+    onFinal: (text) => events.push(text.trim()),
+    onInterim() {},
+    onStatus: (message) => events.push(`status: ${message}`),
+  });
+  assert.ok(handle);
+  return { handle, events, service: Recognizer.current };
+}
+
+test("a slow speech service gets six seconds, and its unfinished words are kept", (t) => {
+  const { handle, events, service } = slowService(t);
+  service.hear("the first part", true);
+  service.hear("and the la", false);
+  handle.finish(() => events.push("review"));
+  t.mock.timers.tick(5900);
+  assert.deepEqual(events, ["the first part"]);
+  t.mock.timers.tick(200);
+  assert.deepEqual(events, ["the first part", "and the la", "review"]);
+});
+
+test("words that arrive after two seconds still count, once", (t) => {
+  const { handle, events, service } = slowService(t);
+  service.hear("and the la", false);
+  handle.finish(() => events.push("review"));
+  t.mock.timers.tick(2000);
+  service.hear("and the last word", true);
+  service.onend?.();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(events, ["and the last word", "review"]);
+});
+
+test("the person can stop waiting for the last words", (t) => {
+  const { handle, events, service } = slowService(t);
+  service.hear("almost done", false);
+  handle.finish(() => events.push("review"));
+  handle.finishNow();
+  handle.finishNow();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(events, ["almost done", "review"]);
+});

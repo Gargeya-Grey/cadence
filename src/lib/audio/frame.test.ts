@@ -69,6 +69,22 @@ describe("analyzeFrame", () => {
     assert.equal(sample.pitchHz, null);
   });
 
+  it("keeps the pitch of a voice on a very quiet microphone", () => {
+    // About -65 dBFS over a room at about -84.
+    const gate = primeGate(40, tone(120, 0.00009));
+    const { sample } = analyzeFrame({
+      timeDomain: tone(180, 0.0008),
+      freqDb: spectrum(-90),
+      sampleRate: SAMPLE_RATE,
+      gate,
+      t: 2100,
+      dtMs: 50,
+      pitchFactor: pitchFactorFor(SAMPLE_RATE),
+    });
+    assert.equal(sample.speaking, true);
+    assert.ok(sample.pitchHz != null && Math.abs(sample.pitchHz - 180) < 6, `got ${sample.pitchHz}`);
+  });
+
   it("flags a clipped frame", () => {
     const loud = tone(180, 0.3);
     loud[10] = 1.2;

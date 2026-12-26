@@ -28,7 +28,7 @@ export function SiteHeader() {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-2 py-1.5 sm:px-3",
+                  "inline-flex items-center rounded-full px-2 py-1.5 sm:px-3 pointer-coarse:min-h-11",
                   active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >

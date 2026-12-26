@@ -3,6 +3,8 @@ import {
   detectPitch,
   downsample,
   peakOf,
+  PITCHED_DB,
+  QUIETEST_VOICE_DB,
   rmsOf,
   spectrumShape,
   stepGate,
@@ -44,7 +46,8 @@ export function analyzeFrame(input: FrameInput): FrameResult {
 
   const pitchedBuffer = pitchFactor > 1 ? downsample(timeDomain, pitchFactor) : timeDomain;
   const pitchRate = sampleRate / (pitchFactor > 1 ? pitchFactor : 1);
-  const pitch = dbfs > -58 ? detectPitch(pitchedBuffer, pitchRate) : null;
+  // The gate ignores pitch this close to the room noise, so there is no need to look for it.
+  const pitch = dbfs > Math.max(QUIETEST_VOICE_DB, gate.noiseDb + PITCHED_DB) ? detectPitch(pitchedBuffer, pitchRate) : null;
   const nextGate = stepGate(gate, dbfs, dtMs, Boolean(pitch && pitch.clarity >= 0.62));
 
   const shape = spectrumShape(freqDb, sampleRate, timeDomain.length);

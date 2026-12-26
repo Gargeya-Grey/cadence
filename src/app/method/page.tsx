@@ -19,27 +19,30 @@ export default function MethodPage() {
       <Section title="Loudness">
         The meter is not an absolute grade of “too loud for life.” Microphones differ. Cadence finds the level you
         are actually using, then shows how far each moment sits from it, in decibels. The green band is about three
-        and a half decibels either side of that level. Inside it, a listener does not have to lean in or lean back.
+        and a half decibels either side of that level. The live line uses the same band.
         If you want a chosen level rather than the one the pass drifted toward, say a sentence and press “Set this as
-        my level.”
+        my level.” The review asks a different question: did the volume hold? Every syllable moves a voice by six or
+        seven decibels, so Cadence looks at a few seconds of speech at a time and compares the louder stretches with
+        the quieter ones. Up to five decibels apart counts as even. Of 40 recorded readers, 36 stayed inside that
+        when they read normally, and all 40 were noticed when their recordings were made to swell, sink, or jump.
       </Section>
 
-      <Section title="Rashness">
-        A rash delivery is a sudden jump in loudness after the phrase has already started. The onset of a sentence
-        is not counted. What is counted is an attack: the voice leaping more than about seven decibels once you were
-        already speaking. Smooth means those jumps are absent. Edgy means one showed up. Rash means they are the
-        habit. Control, on the review, is the same idea scored so that higher is steadier.
+      <Section title="Pauses">
+        A pause is a silence of at least four tenths of a second between words. Unrush counts them against the
+        sentences in its passage, and no transcript is needed. In every drill, more than twelve seconds without a
+        pause is worth a note once your words are counted. When your voice is less than about 22 decibels above the
+        room, soft syllables look like pauses, so Cadence says the room was too loud and gives no count.
       </Section>
 
       <Section title="Pace">
-        When the transcript is on, pace is words per minute of time you were actually speaking, not the clock time
-        that included your silences. Each drill has a practice range. Choose a pace that fits your listener and situation. If this browser cannot transcribe, pace
-        is estimated from rhythm. That estimate does not count toward a word-pace score.
+        Pace is words per minute from your first word to your last, pauses included, because that is what a listener
+        hears. It needs the transcript. Each drill has a practice range, made for English. In other languages the
+        pace is shown and not scored. Choose a pace that fits your listener and situation.
       </Section>
 
       <Section title="Melody">
         Melody is how far the pitch moves, in semitones, while you are speaking. A flat reading gives the listener
-        no place to put the important word. A scattered one moves without a destination. The useful middle is a
+        no place to put the important word. The useful middle is a
         voice that lifts the word that matters and lets the others sit. Pitch is measured on this device. It is not
         a mood detector.
       </Section>
@@ -47,19 +50,18 @@ export default function MethodPage() {
       <Section title="Articulation">
         On the Diction drill, articulation is a comparison between the script and the words the recognizer heard.
         A difference can come from recognition, pronunciation, or a change of wording. Check the transcript
-        before choosing a word to practice. The Edge meter measures sound energy between two and six kilohertz.
+        before choosing a word to practice. The other drills do not score articulation. The Edge meter measures sound energy between two and six kilohertz.
         Microphone placement affects it. Keep the same setup when comparing takes.
       </Section>
 
       <Section title="Warmth">
-        Cadence looks for English wording patterns such as acknowledgements, questions, and blame phrases.
-        It can miss context, quotations, and unfamiliar phrasing. Read the transcript and decide whether
-        the suggestion fits what you meant and whom you were addressing.
+        Warmth has no score. A list of kind words cannot tell a caring sentence from a sarcastic one. Cadence shows
+        you the first words you said and asks what you would hear if someone said them to you. The answer is yours.
       </Section>
 
       <Section title="How to practice">
-        Pick one drill. Speak for under a minute. Read the single note, not all six scores. Do that drill again and
-        change only that note. Level is for a voice that jumps. Unrush is for a voice that will not leave a silence.
+        Pick one drill. Speak for under a minute. Read the single note before the scores. Do that drill again and
+        change only that note. Level is for a voice that wanders. Unrush is for a voice that will not leave a silence.
         Diction is for words whose endings disappear. Warmth is for a hard conversation. Open is for when you want
         the whole picture on your own words.
       </Section>
@@ -71,10 +73,10 @@ export default function MethodPage() {
       </Section>
 
       <Section title="Where the numbers come from">
-        The bands Cadence uses — the decibel jump that counts as rash, the pocket around your level, the
-        words-per-minute ranges, the pitch buckets, and the warmth word lists — are practice heuristics. They are
-        chosen so a note is actionable. They are not calibrated against listener judgment, and Cadence has not run
-        a calibration study. The research below is why the meters are worded cautiously, not proof that a number is
+        The bands Cadence uses — the green band around your level, the five decibels that count as even, the
+        words-per-minute ranges, the length of a pause, and the pitch buckets — are practice heuristics. They are
+        chosen so a note is actionable. The volume and pause limits were tested on recordings of 40 people reading
+        aloud. None are calibrated against listener judgment, and Cadence has not run a calibration study. The research below is why the meters are worded cautiously, not proof that a number is
         a truth about you.
       </Section>
 
@@ -101,9 +103,9 @@ export default function MethodPage() {
       </ol>
 
       <Section title="Privacy">
-        Loudness, pitch, rashness, and rhythm are computed in the browser and are not uploaded by Cadence. The
+        Loudness, pitch, and pauses are computed in the browser and are not uploaded by Cadence. The
         transcript uses the speech recognizer built into the browser. In Chrome, that recognizer sends audio to
-        Google’s speech service. Transcription starts off. Enable it before a pass for English wording feedback. Saved
+        Google’s speech service. Transcription starts off. Turn it on before a pass to have your words counted. Saved
         sessions — scores, the note, and the transcript — live in local storage on this device. Clear them from
         Progress whenever you want. Cadence does not have an account and does not keep a copy.
       </Section>

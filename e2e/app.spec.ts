@@ -31,9 +31,11 @@ test("navigates between Practice, Progress, and Method", async ({ page }) => {
 test("the Level example plays through to a review without a microphone", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Watch the Level example" }).click();
-  // The example is a ~9s synthetic playback; the review replaces the room.
+  // The example is a ~12s synthetic playback; the review replaces the room.
   await expect(page.getByRole("button", { name: /Practice Level again/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("not your voice, and not saved")).toBeVisible();
+  // The example has one mistake in it, and the note has to name it.
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("ended quieter than it began");
   await expect(page.getByRole("button", { name: /Practice Level again/ })).toBeVisible();
   await expect(page.getByText("Measurements and transcript")).toBeVisible();
 

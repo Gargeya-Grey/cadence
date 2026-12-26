@@ -5,6 +5,7 @@ import {
   clearSessions,
   getComparableScores,
   getSessionsSnapshot,
+  isStorageFull,
   saveSession,
   writeHistory,
   withFallbackLock,
@@ -86,7 +87,7 @@ describe("browser practice history", () => {
   });
 
   it("preserves rows from an unknown scoring version when appending a new pass", () => {
-    const future = { ...existing, id: "future", scoringVersion: 3, futureNote: "keep this" };
+    const future = { ...existing, id: "future", scoringVersion: 4, futureNote: "keep this" };
     raw = JSON.stringify([future, existing]);
     const next: SavedSession = { ...existing, id: "new", scoringVersion: 2 };
     saveSession(next);
@@ -148,6 +149,43 @@ describe("browser practice history", () => {
     const comparison = getComparableScores(drillById("open"), [...different, earlier]);
     assert.equal(comparison?.earlier.overall, 79);
     assert.equal(comparison.latest.overall, 90);
+  });
+
+  it("keeps every pass, also the forty-first", () => {
+    for (let i = 0; i < 45; i++) {
+      saveSession({ ...existing, id: `pass-${i}`, createdAt: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString() });
+    }
+    const history = getSessionsSnapshot();
+    assert.equal(history.status === "ready" && history.sessions.length, 45);
+    assert.equal(history.status === "ready" && history.sessions.at(-1)?.id, "pass-0");
+  });
+
+  it("tells a full browser from any other failure", () => {
+    assert.equal(isStorageFull(new DOMException("full", "QuotaExceededError")), true);
+    assert.equal(isStorageFull(new DOMException("blocked", "SecurityError")), false);
+    assert.equal(isStorageFull(new Error("QuotaExceededError")), false);
+  });
+
+  it("opens passes saved with the scores that are gone", () => {
+    const old: SavedSession = {
+      ...existing,
+      scoringVersion: 2,
+      dimensions: [{ id: "control", label: "Control", score: 12 }, { id: "warmth", label: "Warmth", score: 42 }],
+    };
+    raw = JSON.stringify([old]);
+    assert.deepEqual(getSessionsSnapshot(), { status: "ready", sessions: [old], skipped: 0 });
+  });
+
+  it("does not compare across versions, languages, or a pass with words and one without", () => {
+    const latest: SavedSession = {
+      ...existing, id: "latest", createdAt: "2026-12-26T10:00:00.000Z", scoringVersion: 3, language: "en-US",
+    };
+    const older = { ...latest, id: "older", createdAt: "2026-12-25T10:00:00.000Z", overall: 70 };
+    const open = drillById("open");
+    assert.equal(getComparableScores(open, [latest, { ...older, scoringVersion: 2 }]), null);
+    assert.equal(getComparableScores(open, [latest, { ...older, language: "de-DE" }]), null);
+    assert.equal(getComparableScores(open, [latest, { ...older, transcript: "" }]), null);
+    assert.equal(getComparableScores(open, [latest, older])?.earlier.overall, 70);
   });
 
   it("exports the saved passes as a portable, versioned snapshot", () => {

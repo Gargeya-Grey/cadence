@@ -3,7 +3,7 @@ export type LanguageOption = {
   code: string;
   label: string;
   /**
-   * Whether Cadence's wording feedback (warmth, fillers, script match) is built
+   * Whether Cadence's wording feedback (fillers, script match, pace targets) is built
    * for this language. It is not: those heuristics are English phrase lists, so
    * a non-English transcript would be scored against English patterns and read
    * as misleading. Acoustic meters and word pace still work for any language the

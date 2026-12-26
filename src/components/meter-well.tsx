@@ -3,9 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { Waveform } from "@/components/waveform";
 import type { LiveSnapshot } from "@/lib/coach/metrics";
+import { BAND_DB, sideOf } from "@/lib/coach/volume";
 import { formatClock } from "@/lib/format";
 import { loudnessMeterAria } from "@/lib/meter-a11y";
-import { cn } from "@/lib/utils";
 
 export function MeterWell({
   live,
@@ -33,13 +33,7 @@ export function MeterWell({
           label="Pace"
           value={live.paceWpm == null ? "—" : `${Math.round(live.paceWpm)}`}
           unit={live.paceWpm == null ? "" : "wpm"}
-          hint={
-            live.paceSource === "rhythm"
-              ? "Estimated from rhythm"
-              : live.paceSource === "words"
-                ? "From the words"
-                : "Waiting for speech"
-          }
+          hint={live.paceWpm == null ? "Needs your words" : "Pauses included"}
         />
         <Stat
           label="Melody"
@@ -49,22 +43,17 @@ export function MeterWell({
           }
         />
         <Stat
-          label="Rashness"
-          value={live.levelDb == null ? "\u2014" : rashWord(live.rashLabel)}
-          hint={
-            live.rashJumps === 0
-              ? "Sudden jumps in loudness"
-              : `${live.rashJumps} jump${live.rashJumps === 1 ? "" : "s"}`
-          }
-          tone={live.rashLabel === "rash" ? "clay" : live.rashLabel === "edgy" ? "amber" : "sage"}
+          label="Pauses"
+          value={live.pauseCount == null ? "—" : String(live.pauseCount)}
+          hint={live.tooLoudToCount ? "Too loud here to count" : "Silences you left"}
         />
         <Stat
           label="Edge"
           value={live.edge == null ? "—" : String(live.edge)}
-          hint="Consonant energy"
+          hint="Follows your microphone"
         />
       </div>
-      {live.scriptScore != null || live.warmth != null || live.definiteFillers > 0 ? (
+      {live.scriptScore != null || live.definiteFillers > 0 ? (
         <div className="mt-4 space-y-1 text-sm leading-relaxed text-booth-muted">
           {live.scriptScore != null ? (
             <p>
@@ -72,7 +61,6 @@ export function MeterWell({
               {live.scriptMiss ? ` · first difference “${live.scriptMiss}”` : ""}
             </p>
           ) : null}
-          {live.warmth != null ? <p>Warmth {live.warmth}, from the wording.</p> : null}
           {live.definiteFillers > 0 ? (
             <p>
               {live.definiteFillers} filler{live.definiteFillers === 1 ? "" : "s"}
@@ -85,7 +73,7 @@ export function MeterWell({
         <Button
           type="button"
           variant="outline"
-          className="mt-4 h-10 w-full border-white/15 bg-transparent text-booth-ink hover:bg-white/10"
+          className="mt-4 h-11 w-full border-white/15 bg-transparent text-booth-ink hover:bg-white/10"
           onClick={onPin}
         >
           {pinned ? "Level is set" : "Set this as my level"}
@@ -110,15 +98,13 @@ function LoudnessMeter({
 }) {
   const shown = ready && relative != null ? Math.min(12, Math.max(-12, relative)) : 0;
   const percent = ((shown + 12) / 24) * 100;
-  const zoneStart = ((-3.5 + 12) / 24) * 100;
-  const zoneWidth = (7 / 24) * 100;
+  const zoneStart = ((-BAND_DB + 12) / 24) * 100;
+  const zoneWidth = ((2 * BAND_DB) / 24) * 100;
 
   let stateLabel = "Finding your level";
   let holding = false;
   if (ready && relative != null) {
-    if (relative > 6) stateLabel = "Pushing";
-    else if (relative < -6) stateLabel = "Falling away";
-    else stateLabel = "In the pocket";
+    stateLabel = { above: "Above your level", below: "Below your level", inside: "At your level" }[sideOf(relative) ?? "inside"];
     holding = !speaking;
   }
   const caption =
@@ -160,24 +146,17 @@ function Stat({
   value,
   unit,
   hint,
-  tone = "ink",
 }: {
   label: string;
   value: string;
   unit?: string;
   hint: string;
-  tone?: "ink" | "sage" | "amber" | "clay";
 }) {
   return (
     <div className="rounded-2xl bg-white/5 px-3 py-3">
       <p className="label text-xs tracking-[0.14em] text-booth-muted uppercase">{label}</p>
       <p
-        className={cn(
-          "num mt-1 font-mono text-2xl leading-none capitalize",
-          tone === "sage" && "text-sage-bright",
-          tone === "amber" && "text-amber-bright",
-          tone === "clay" && "text-clay-bright",
-        )}
+        className="num mt-1 font-mono text-2xl leading-none capitalize"
       >
         {value}
         {unit ? <span className="ml-1 font-sans text-xs text-booth-muted">{unit}</span> : null}
@@ -190,10 +169,4 @@ function Stat({
 function melodyWord(label: LiveSnapshot["melodyLabel"]): string {
   if (label === "listening") return "—";
   return label;
-}
-
-function rashWord(label: LiveSnapshot["rashLabel"]): string {
-  if (label === "edgy") return "Edgy";
-  if (label === "rash") return "Rash";
-  return "Smooth";
 }

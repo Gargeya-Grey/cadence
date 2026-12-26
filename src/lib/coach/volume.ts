@@ -3,6 +3,8 @@ import type { Sample } from "./metrics";
 
 /** Beyond this gap between a loud and a quiet stretch, a pass is called uneven. */
 export const SWING_LIMIT_DB = 5;
+/** The green band: this far either side of a person's own level still counts as on it. */
+export const BAND_DB = 3.5;
 /** Breaths and echo sit this far under a voice in a quiet room. */
 const BREATH_DB = 25;
 
@@ -22,6 +24,12 @@ export type VolumeReport = {
  */
 export function levelOf(speechDb: number[]): number {
   return percentile(speechDb, 0.75);
+}
+
+/** Where a moment sits against the green band. The meter, its caption and the live line all ask here. */
+export function sideOf(relativeDb: number | null): "above" | "below" | "inside" | null {
+  if (relativeDb == null) return null;
+  return relativeDb > BAND_DB ? "above" : relativeDb < -BAND_DB ? "below" : "inside";
 }
 
 /** Tells the voice from breaths and echo, which also open the gate in a quiet room. */

@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node scripts/test.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
-    "test:e2e": "next build && playwright test"
+    "test:e2e": "PUBLISH_UNDER=/cadence next build && PUBLISH_UNDER=/cadence playwright test",
+    "test:published": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

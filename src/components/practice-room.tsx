@@ -16,6 +16,12 @@ export function PracticeRoom() {
   const card = useRef<HTMLElement>(null);
   const previousPhase = useRef(session.phase);
   const box = useRef<HTMLTextAreaElement>(null);
+  /** Words typed before the page's code arrived. React empties the box as it takes over, so read it first. */
+  const [early] = useState(() => (typeof document === "undefined" ? "" : document.querySelector<HTMLTextAreaElement>("#own-words")?.value ?? ""));
+  const { setOwnWords } = session;
+  useEffect(() => {
+    if (early) setOwnWords((words) => words || early);
+  }, [early, setOwnWords]);
   useEffect(() => {
     if (previousPhase.current !== "ready" && session.phase === "ready") (box.current ?? startButton.current)?.focus();
     // On a phone the passage starts below the introduction. Bring it up to read from.
@@ -26,6 +32,8 @@ export function PracticeRoom() {
     previousPhase.current = session.phase;
   }, [session.phase]);
 
+  /** Until the page's code arrives, a tap does nothing. */
+  const waking = session.canTranscribe === null;
   const own = session.drill.id === "own";
   /** The words are fixed from the first note until the person asks for new ones, so two takes can be compared. */
   const writing = own && session.phase === "ready" && session.takes.length === 0 && !session.retryNote;
@@ -61,7 +69,7 @@ export function PracticeRoom() {
               key={item.id}
               type="button"
               aria-pressed={selected}
-              disabled={session.phase === "live" && !selected}
+              disabled={waking || (session.phase === "live" && !selected)}
               onClick={() => session.chooseDrill(item.id)}
               className={cn(
                 "rounded-full border px-3 py-1.5 text-sm transition disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:px-4",
@@ -149,6 +157,7 @@ export function PracticeRoom() {
                   targetMs={session.targetMs}
                   onTarget={session.setTargetMs}
                   missing={needsText}
+                  waking={waking}
                 />
               ) : (
                 <>
@@ -205,6 +214,7 @@ export function PracticeRoom() {
                       <span className="text-muted-foreground">Language</span>
                       <select
                         value={session.language}
+                        disabled={waking}
                         aria-describedby="transcript-help"
                         onChange={(event) => session.changeLanguage(event.target.value)}
                         className="rounded-md border border-border bg-paper px-2 py-1 text-sm pointer-coarse:min-h-11"
@@ -266,7 +276,7 @@ export function PracticeRoom() {
                   ) : (
                     <>
                       <Button type="button" ref={startButton} className="h-11 rounded-full px-5 text-base"
-                        onClick={() => begin()} disabled={session.busy}>
+                        onClick={() => begin()} disabled={session.busy || waking}>
                         {session.busy ? "Opening the microphone…" : "Start microphone"}
                       </Button>
                       {!own && exampleButton("")}
@@ -330,13 +340,14 @@ export function PracticeRoom() {
 
 const TARGETS = [30, 60, 90, 120, 180, 300];
 
-function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
+function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing, waking }: {
   box: React.Ref<HTMLTextAreaElement>;
   words: string;
   onWords: (words: string) => void;
   targetMs: number | null;
   onTarget: (ms: number | null) => void;
   missing: boolean;
+  waking: boolean;
 }) {
   return (
     <>
@@ -361,6 +372,7 @@ function OwnWordsForm({ box, words, onWords, targetMs, onTarget, missing }: {
         <span className="text-muted-foreground">Target time</span>
         <select
           value={targetMs ?? ""}
+          disabled={waking}
           onChange={(event) => onTarget(event.target.value ? Number(event.target.value) : null)}
           className="rounded-md border border-border bg-paper px-2 py-1 text-sm pointer-coarse:min-h-11"
         >

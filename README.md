@@ -70,6 +70,18 @@ Tips:
 - The microphone needs a secure page (`https`, or `localhost`).
 - Cadence asks the browser to turn auto-gain off, so the loudness you hear is the loudness you made.
 
+## Online
+
+Every push to `main` that passes its checks is published as plain files on GitHub Pages, at
+<https://gargeya-grey.github.io/cadence/>. There is no server, no analytics, and nothing to configure.
+GitHub logs the address of each visit, as it does for every site it hosts.
+
+Check the published copy with the recorded reader as the microphone, at computer and phone size:
+
+```bash
+CADENCE_URL=https://gargeya-grey.github.io/cadence/ npm run test:published
+```
+
 ## Scripts
 
 | Command | Purpose |
@@ -80,7 +92,8 @@ Tips:
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generate Next route types, then `tsc --noEmit` |
 | `npm test` | Unit tests for signal, frame, text, metrics, cues, storage, and settings |
-| `npm run test:e2e` | Build, then run the browser end-to-end and accessibility suite |
+| `npm run test:e2e` | Build the files that are published, then run the browser end-to-end and accessibility suite on them |
+| `npm run test:published` | Run the same browser suite against the copy at `CADENCE_URL` |
 
 Continuous integration runs lint, typecheck, tests, and the production build on
 Node 20 and 22 for every push and pull request (`.github/workflows/ci.yml`).

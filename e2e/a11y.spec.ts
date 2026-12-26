@@ -2,9 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const PAGES = [
-  { path: "/", name: "Practice" },
-  { path: "/progress", name: "Progress" },
-  { path: "/method", name: "Method" },
+  { path: "./", name: "Practice" },
+  { path: "./progress", name: "Progress" },
+  { path: "./method", name: "Method" },
 ];
 
 for (const { path, name } of PAGES) {

@@ -11,7 +11,8 @@ const LINKS = [
 ];
 
 export function SiteHeader() {
-  const pathname = usePathname();
+  /** The published copy ends its addresses with a slash. */
+  const pathname = usePathname().replace(/(.)\/$/, "$1");
 
   return (
     <header className="border-b border-border/80">

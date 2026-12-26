@@ -58,12 +58,16 @@ async function audit(page: Page, state: string) {
   expect(violations.map((v) => `${v.id}: ${v.help}`), state).toEqual([]);
 }
 
-test("a person brings a question, hears both takes, and can say the second was better", async ({ page }) => {
+test("a person brings a question, hears both takes, and can say the second was better", async ({ page, baseURL }) => {
   test.setTimeout(90_000);
   const sent: string[] = [];
-  page.on("request", (request) => { if (request.method() !== "GET") sent.push(request.url()); });
+  page.on("request", (request) => { 
+    const url = new URL(request.url());
+    const elsewhere = url.protocol.startsWith("http") && url.origin !== new URL(baseURL!).origin;
+    if (!["GET", "HEAD"].includes(request.method()) || elsewhere) sent.push(request.url());
+  });
   await sinkOnTake(page, 1);
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await page.getByLabel("Target time").selectOption("0:30");
   await speak(page);
@@ -123,7 +127,7 @@ test("a person brings a question, hears both takes, and can say the second was b
 test("the same voice twice is not called better", async ({ page }) => {
   test.setTimeout(90_000);
   await sinkOnTake(page, 0);
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await speak(page);
   await button(page, "Skip to my note").click();
@@ -137,8 +141,43 @@ test("the same voice twice is not called better", async ({ page }) => {
   await expect(page.getByRole("textbox")).toBeFocused();
 });
 
+test("words typed before the page's code arrives are kept", async ({ page }) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/\.js/, async (route) => { await arrived; await route.continue(); });
+  await page.goto("./", { waitUntil: "commit" });
+  await page.getByRole("textbox").click();
+  await page.keyboard.type(QUESTION);
+  await expect(button(page, "Start microphone")).toBeDisabled();
+  arrive();
+  await expect(button(page, "Start microphone")).toBeEnabled();
+  await expect(page.getByRole("textbox")).toHaveValue(QUESTION);
+  await button(page, "Start microphone").click();
+  await expect(page.locator(".reading")).toHaveText(QUESTION);
+});
+
+test("leaving in the middle of a take closes the microphone", async ({ page }) => {
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => Object.assign(window, { heard: await open(wanted) }).heard;
+  });
+  await page.goto("./");
+  await page.getByRole("textbox").fill(QUESTION);
+  await button(page, "Start microphone").click();
+  await expect(button(page, "Stop and review")).toBeVisible();
+  await page.waitForTimeout(1000);
+  const state = () => page.evaluate(() => (window as unknown as { heard: MediaStream }).heard.getTracks()[0].readyState);
+  expect(await state()).toBe("live");
+  await page.getByRole("link", { name: "Method" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What the room is actually hearing.");
+  expect(await state()).toBe("ended");
+  await page.getByRole("link", { name: "Practice" }).click();
+  await expect(page.getByText("The previous pass ended when you left the practice room.")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveValue(QUESTION);
+});
+
 test("an empty box asks for words and leaves the microphone closed", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await button(page, "Start microphone").click();
   await expect(page.getByText("Type the question or paste your script first.")).toBeVisible();
   await expect(page.getByRole("textbox")).toBeFocused();
@@ -148,7 +187,7 @@ test("an empty box asks for words and leaves the microphone closed", async ({ pa
 test("a try that is too short keeps the first take and its note", async ({ page }) => {
   test.setTimeout(90_000);
   await sinkOnTake(page, 1);
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await speak(page);
   await button(page, "Skip to my note").click();
@@ -172,7 +211,7 @@ test("a lost microphone is named before anything is asked, and its take plays", 
       return stream;
     };
   });
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await button(page, "Start microphone").click();
   await page.waitForTimeout(8000);
@@ -185,7 +224,7 @@ test("a lost microphone is named before anything is asked, and its take plays", 
 
 test("a recorder that fails costs the playback and not the pass", async ({ page }) => {
   await page.addInitScript(() => { MediaRecorder.prototype.stop = () => { throw new DOMException("gone", "InvalidStateError"); }; });
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await speak(page, 8000);
   await expect(page.getByText("Saved in this browser")).toBeVisible();
@@ -193,7 +232,7 @@ test("a recorder that fails costs the playback and not the pass", async ({ page 
 
 test("a browser that cannot record still gives the note", async ({ page }) => {
   await page.addInitScript(() => { Reflect.deleteProperty(window, "MediaRecorder"); });
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await speak(page, 8000);
   await expect(page.getByText("Saved in this browser")).toBeVisible();

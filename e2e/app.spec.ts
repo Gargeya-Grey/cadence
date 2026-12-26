@@ -3,14 +3,15 @@ import AxeBuilder from "@axe-core/playwright";
 
 test("the practice room renders with every drill", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "Practice one speaking skill at a time." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What do you need to say?" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Your script, or the question you expect" })).toBeVisible();
   const drills = page.getByRole("group", { name: "Drills" });
   for (const name of ["Level", "Unrush", "Diction", "Warmth", "Open"]) {
     await expect(drills.getByRole("button", { name })).toBeVisible();
   }
   await expect(page.getByRole("button", { name: "Start microphone" })).toBeVisible();
+  await drills.getByRole("button", { name: "Level" }).click();
+  await expect(page.getByRole("heading", { name: "Practice one speaking skill at a time." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Watch the Level example" })).toBeVisible();
 });
 
@@ -23,13 +24,12 @@ test("navigates between Practice, Progress, and Method", async ({ page }) => {
     page.getByRole("heading", { name: "What the room is actually hearing." }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Practice" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Practice one speaking skill at a time." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What do you need to say?" })).toBeVisible();
 });
 
 test("the Level example plays through to a review without a microphone", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Level", exact: true }).click();
   await page.getByRole("button", { name: "Watch the Level example" }).click();
   // The example is a ~12s synthetic playback; the review replaces the room.
   await expect(page.getByRole("button", { name: /Practice Level again/ })).toBeVisible({ timeout: 30_000 });

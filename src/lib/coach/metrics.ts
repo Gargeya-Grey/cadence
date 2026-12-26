@@ -1,4 +1,5 @@
 import { clamp, median, stdev } from "../audio/signal";
+import type { Measures } from "./compare";
 import { drillById, type DimensionId, type Drill, type DrillId } from "../drills";
 import { formatClock } from "../format";
 import { FRAME_GAP_MS, pauseReport, STRETCH_LIMIT_MS, type PauseReport } from "./pauses";
@@ -75,6 +76,8 @@ export type Review = {
   notes: string[];
   overall: number | null;
   dimensions: DimensionScore[];
+  /** What a later take of the same words is compared on. */
+  measures: Measures;
   transcript: string;
   insufficient: boolean;
 };
@@ -97,6 +100,8 @@ export type PassInput = {
 const DEAD_DB = -85;
 /** A second of speech, at 20 frames a second. */
 const SECOND = 20;
+/** Closer to the room noise than this, the room is part of what is measured. */
+const CLEAR_OF_ROOM_DB = 17;
 /** Below this a measurement is worth a note. An even voice at the limit scores exactly this. */
 const GOOD = 82;
 
@@ -195,10 +200,11 @@ export function reviewSession(input: PassInput): Review {
   if (insufficient) for (const reading of readings) reading.score = null;
 
   const focus = coachingFocus(readings, drill);
+  const again = drill.id === "own" ? "Say it again" : "Repeat this drill";
   const verdict = insufficient
-    ? tooLittle(live, samples)
+    ? tooLittle(live, samples, again)
     : clipRate > 0.03
-      ? CLIPPED
+      ? { ...CLIPPED, reason: `${again} to check the new microphone level.` }
       : drill.id === "warmth"
         ? readBack(input.transcript)
         : aboutTheDrill(readings, drill, live, input, alignment != null) ?? {
@@ -207,7 +213,7 @@ export function reviewSession(input: PassInput): Review {
             practising: focus?.practising,
             scored: true,
           };
-  const nextDrillId = !verdict.scored ? drill.id : focus ? DRILL_FOR[focus.id] : nextDrill(drill.id);
+  const nextDrillId = !verdict.scored || drill.id === "own" ? drill.id : focus ? DRILL_FOR[focus.id] : nextDrill(drill.id);
   const fillers = english ? findFillers(transcript).filter((hit) => hit.definite) : [];
 
   return {
@@ -229,6 +235,16 @@ export function reviewSession(input: PassInput): Review {
     ].slice(0, 3),
     overall: verdict.scored ? weightedOverall(readings, drill) : null,
     dimensions: readings.map(({ id, label, score, detail }) => ({ id, label, score, detail })),
+    measures: {
+      // Clipping and room noise both flatten the difference between loud and quiet.
+      swingDb: clipRate > 0.03 || live.snrDb == null || live.snrDb < CLEAR_OF_ROOM_DB ? null : volume?.swingDb ?? null,
+      // Soft syllables lost in the room, or a hole in the sound, look like pauses.
+      stretchMs: pauses?.count == null || live.unheardMs > 0 ? null : pauses.stretch.ms,
+      pauses: live.unheardMs > 0 ? null : pauses?.count ?? null,
+      paceWpm: english && live.unheardMs < 1000 ? live.paceWpm : null,
+      melodySpread: live.melodySpread,
+      spokenMs: pauses ? pauses.endMs - pauses.startMs : 0,
+    },
     transcript: input.transcript.trim(),
     insufficient,
   };
@@ -320,7 +336,7 @@ function readVolume(report: VolumeReport | null, snr: number | null, clipRate: n
 
   let score = 100 - Math.max(0, report.swingDb - 3) * 9;
   if (snr != null && snr < 12) score = Math.min(score, 50);
-  else if (snr != null && snr < 17) score -= 8;
+  else if (snr != null && snr < CLEAR_OF_ROOM_DB) score -= 8;
   if (clipRate > 0.03) score -= 22;
   else if (clipRate > 0) score -= 8;
 
@@ -330,10 +346,10 @@ function readVolume(report: VolumeReport | null, snr: number | null, clipRate: n
       ? NEAR_THE_ROOM
       : uneven
         ? volumeNote(report)
-        : snr != null && snr < 17
+        : snr != null && snr < CLEAR_OF_ROOM_DB
           ? NEAR_THE_ROOM
           : "The microphone clipped for a moment. Move back a little.";
-  const room = snr != null && snr < 17 ? ` You stayed about ${snr.toFixed(0)} dB above the room noise.` : "";
+  const room = snr != null && snr < CLEAR_OF_ROOM_DB ? ` You stayed about ${snr.toFixed(0)} dB above the room noise.` : "";
   return {
     ...base,
     score: Math.round(clamp(score, 0, 100)),
@@ -363,6 +379,7 @@ function readPace(
   const [slow, fast] = drill.paceBand;
   const count = pauses?.count ?? null;
   const stretchMs = pauses?.stretch.ms ?? 0;
+  const aim = drill.id === "own" ? "Cadence aims for" : "this drill aims for";
   const options: { score: number; note: string; practising: Practising }[] = [];
 
   if (wpm != null && english) {
@@ -370,8 +387,8 @@ function readPace(
     options.push({
       score: 96 - off,
       note: wpm > fast
-        ? `You spoke about ${Math.round(wpm)} words a minute, faster than the ${slow} to ${fast} this drill aims for. Take the next sentence a little more slowly.`
-        : `You spoke about ${Math.round(wpm)} words a minute, slower than the ${slow} to ${fast} this drill aims for. Say a whole thought before you pause.`,
+        ? `You spoke about ${Math.round(wpm)} words a minute, faster than the ${slow} to ${fast} ${aim}. Take the next sentence a little more slowly.`
+        : `You spoke about ${Math.round(wpm)} words a minute, slower than the ${slow} to ${fast} ${aim}. Say a whole thought before you pause.`,
       practising: "pace",
     });
   }
@@ -397,7 +414,7 @@ function readPace(
   const speed = wpm == null
     ? "Words a minute needs transcription."
     : `About ${Math.round(wpm)} words a minute, pauses included. ${
-        english ? `This drill aims for ${slow} to ${fast}.` : "The targets are for English, so this is not scored."
+        english ? `${capitalize(aim)} ${slow} to ${fast}.` : "The targets are for English, so this is not scored."
       }`;
   const silence = !pauses
     ? ""
@@ -486,15 +503,14 @@ function readScript(script: string, alignment: ReturnType<typeof alignScript>, e
 
 const CLIPPED: Verdict = {
   headline: "The microphone clipped. Move back a little or lower the microphone gain.",
-  reason: "Repeat this drill to check the new microphone level.",
   carry: true,
 };
 
-function tooLittle(live: LiveSnapshot, samples: Sample[]): Verdict {
+function tooLittle(live: LiveSnapshot, samples: Sample[], again: string): Verdict {
   if (samples.length > 0 && samples.every((sample) => sample.dbfs < DEAD_DB)) {
     return {
       headline: "I heard nothing from this microphone. Check that it is not muted.",
-      reason: "Then try this drill again.",
+      reason: `${again} when it is on.`,
       carry: false,
     };
   }
@@ -507,7 +523,7 @@ function tooLittle(live: LiveSnapshot, samples: Sample[]): Verdict {
   }
   return {
     headline: "Too little speech for a review. Try a few full sentences.",
-    reason: "Repeat this drill to give the microphone a longer sample.",
+    reason: `${again} to give the microphone a longer sample.`,
     carry: false,
   };
 }
@@ -618,6 +634,9 @@ function nextDrill(current: DrillId): DrillId {
 }
 
 function reasonForNext(current: DrillId, next: DrillId, focus: Reading | null): string {
+  if (current === "own") {
+    return focus ? "Say it again and change only this." : "Nothing stood out to change. Say it again, or bring new words.";
+  }
   if (next === current) return "Stay with this drill and change only the note above.";
   if (focus) return `Try ${drillById(next).name} to work on ${focus.label.toLowerCase()}.`;
   return `You have a baseline for ${drillById(current).name}. Try ${drillById(next).name} next.`;

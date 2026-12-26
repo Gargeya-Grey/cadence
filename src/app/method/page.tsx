@@ -59,8 +59,19 @@ export default function MethodPage() {
         you the first words you said and asks what you would hear if someone said them to you. The answer is yours.
       </Section>
 
+      <Section title="Your words and a second take">
+        Bring a script or a question. After the first take, Cadence asks what you expect to hear before it plays,
+        so you listen for something. After the next take, you choose the one you would keep first.
+        Then Cadence compares one thing only: what the note asked you to change. Nobody speaks the same way twice, so a
+        small difference is called no clear change. For volume that means less than four decibels. In tests on 40
+        recorded readers, takes of 25 seconds spoken the same way were called different in about 1 of 100 pairs, and
+        takes of 12 seconds in about 10 of 100. Longer takes give a better answer. When a take clips,
+        sits close to the room noise, or is less than half as long as the other, Cadence says it cannot compare them. The limits for pace, pauses, and
+        melody are estimates.
+      </Section>
+
       <Section title="How to practice">
-        Pick one drill. Speak for under a minute. Read the single note before the scores. Do that drill again and
+        Bring your own words, or pick one drill. Speak for under a minute. Read the single note before the scores. Do that drill again and
         change only that note. Level is for a voice that wanders. Unrush is for a voice that will not leave a silence.
         Diction is for words whose endings disappear. Warmth is for a hard conversation. Open is for when you want
         the whole picture on your own words.
@@ -103,11 +114,13 @@ export default function MethodPage() {
       </ol>
 
       <Section title="Privacy">
-        Loudness, pitch, and pauses are computed in the browser and are not uploaded by Cadence. The
-        transcript uses the speech recognizer built into the browser. In Chrome, that recognizer sends audio to
+        Loudness, pitch, and pauses are computed in the browser and are not uploaded by Cadence. When
+        you rehearse your own words, your last two takes stay in the memory of the open page so you can listen back.
+        Cadence does not save or send them. They are gone when you close or reload the page, choose a drill, or start new words.
+        The drills keep no audio. The transcript uses the speech recognizer built into the browser. In Chrome, that recognizer sends audio to
         Google’s speech service. Transcription starts off. Turn it on before a pass to have your words counted. Saved
-        sessions — scores, the note, and the transcript — live in local storage on this device. Clear them from
-        Progress whenever you want. Cadence does not have an account and does not keep a copy.
+        sessions — scores, the note, the transcript, and the words you brought — live in local storage on this device. Clear them from
+        Progress whenever you want. Cadence does not have an account and does not receive a copy.
       </Section>
     </article>
   );

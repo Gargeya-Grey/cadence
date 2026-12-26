@@ -10,6 +10,30 @@ import { drillById } from "@/lib/drills";
 import { formatClock, scoreWord } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/** What happened to the pass itself. The person needs this before anything else. */
+export function PassNotices({ review, inputEnded, timedOut, partialTranscript, wordsFirst = false }: {
+  review: Review;
+  inputEnded: boolean;
+  timedOut: boolean;
+  partialTranscript: boolean;
+  wordsFirst?: boolean;
+}) {
+  return (
+    <>
+      {partialTranscript && <p role="status" className="mt-3 text-sm">{wordsFirst
+        ? "Transcription was interrupted. Some of your words may be missing here."
+        : "Transcription was interrupted. Only acoustic measurements count for this review."}</p>}
+      {inputEnded && <p role="status" className="mt-3 text-sm">Microphone input ended. This review covers the part captured.</p>}
+      {timedOut && <p role="status" className="mt-3 text-sm">This pass ended by itself at six minutes, the longest Cadence listens at one time.</p>}
+      {review.unheardMs > 1000 && !review.insufficient && (
+        <p role="status" className="mt-3 text-sm">
+          The browser delivered no sound for about {Math.round(review.unheardMs / 1000)} seconds. This review covers the rest.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function SessionReview({
   review,
   example,
@@ -18,8 +42,10 @@ export function SessionReview({
   timedOut,
   english,
   partialTranscript,
+  focus = true,
   onAgain,
   onNext,
+  onNewWords,
 }: {
   review: Review;
   example: boolean;
@@ -31,9 +57,13 @@ export function SessionReview({
   partialTranscript: boolean;
   onAgain: () => void;
   onNext: () => void;
+  /** Only for the person's own words. */
+  onNewWords?: () => void;
+  /** False when the note opens below something the person is reading. */
+  focus?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => { if (focus) heading.current?.focus(); }, [focus]);
   const drill = drillById(review.drillId);
   const next = drillById(review.nextDrillId);
 
@@ -59,23 +89,19 @@ export function SessionReview({
           {drill.name} · {formatClock(review.durationMs)}
         </p>
       )}
-      {partialTranscript && <p role="status" className="mt-3 text-sm">{wordsFirst
-        ? "Transcription was interrupted. Some of your words may be missing here."
-        : "Transcription was interrupted. Only acoustic measurements count for this review."}</p>}
-      {inputEnded && <p role="status" className="mt-3 text-sm">Microphone input ended. This review covers the part captured.</p>}
-      {timedOut && <p role="status" className="mt-3 text-sm">This pass ended by itself at six minutes, the longest Cadence listens at one time.</p>}
-      {review.unheardMs > 1000 && !review.insufficient && (
-        <p role="status" className="mt-3 text-sm">
-          The browser delivered no sound for about {Math.round(review.unheardMs / 1000)} seconds. This review covers the rest.
-        </p>
+      {!onNewWords && (
+        <PassNotices review={review} inputEnded={inputEnded} timedOut={timedOut} partialTranscript={partialTranscript} wordsFirst={wordsFirst} />
       )}
       <h2 ref={heading} tabIndex={-1} className="mt-3 font-medium text-3xl leading-snug tracking-tight sm:text-4xl">{review.headline}</h2>
       <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">{review.nextReason}</p>
 
       <div className="mt-8 flex flex-wrap gap-3">
         <Button type="button" className="h-11 rounded-full px-5" onClick={onAgain}>
-          Practice {drill.name} again
+          {onNewWords ? "Say it again" : `Practice ${drill.name} again`}
         </Button>
+        {onNewWords && <Button type="button" variant="outline" className="h-11 rounded-full px-5" onClick={onNewWords}>
+          New words
+        </Button>}
         {next.id !== drill.id && <Button type="button" variant="outline" className="h-11 rounded-full px-5" onClick={onNext}>
           Try {next.name}
         </Button>}

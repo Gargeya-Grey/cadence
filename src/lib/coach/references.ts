@@ -67,7 +67,7 @@ export const REFERENCES: Reference[] = [
  */
 export const SELF_STUDY_PROTOCOL: string[] = [
   "Pick one drill and one passage. Use the same room, microphone, and distance for both takes.",
-  "Record take A with your phone or another recorder — Cadence keeps no audio. Read your one note. Record take B changing only that note.",
+  "Record take A with your phone or another recorder — Cadence saves no audio you could hand on. Read your one note. Record take B changing only that note.",
   "Hand both takes to a listener who never sees the scores. Ask which better meets the aim you chose, and why.",
   "Write down any case where the number rose but the listener preferred the first take. Those are the cases that show the meter is wrong for you.",
   "Repeat across a few voices, accents, and rooms before treating any threshold as meaningful for your practice.",

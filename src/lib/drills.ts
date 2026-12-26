@@ -1,13 +1,7 @@
 export type DrillId = "level" | "unrush" | "diction" | "warmth" | "open";
 
-export type DrillWeights = {
-  loudness: number;
-  control: number;
-  pace: number;
-  melody: number;
-  articulation: number;
-  warmth: number;
-};
+/** What a drill can score. Diction alone scores articulation. */
+export type DimensionId = "loudness" | "pace" | "melody" | "articulation";
 
 export type Drill = {
   id: DrillId;
@@ -19,7 +13,8 @@ export type Drill = {
   prompts: string[];
   scoreScript: boolean;
   paceBand: [number, number];
-  weights: DrillWeights;
+  /** All zero means the drill gives a note and no score. */
+  weights: Record<DimensionId, number>;
 };
 
 export const DRILLS: Drill[] = [
@@ -36,7 +31,7 @@ export const DRILLS: Drill[] = [
     prompts: [],
     scoreScript: false,
     paceBand: [120, 170],
-    weights: { loudness: 0.38, control: 0.24, pace: 0.16, melody: 0.12, articulation: 0.1, warmth: 0 },
+    weights: { loudness: 0.62, pace: 0.2, melody: 0.18, articulation: 0 },
   },
   {
     id: "unrush",
@@ -51,7 +46,7 @@ export const DRILLS: Drill[] = [
     prompts: [],
     scoreScript: false,
     paceBand: [125, 160],
-    weights: { loudness: 0.14, control: 0.18, pace: 0.42, melody: 0.14, articulation: 0.12, warmth: 0 },
+    weights: { loudness: 0.2, pace: 0.64, melody: 0.16, articulation: 0 },
   },
   {
     id: "diction",
@@ -67,7 +62,7 @@ export const DRILLS: Drill[] = [
     prompts: [],
     scoreScript: true,
     paceBand: [100, 155],
-    weights: { loudness: 0.12, control: 0.1, pace: 0.14, melody: 0.08, articulation: 0.56, warmth: 0 },
+    weights: { loudness: 0.16, pace: 0.16, melody: 0.1, articulation: 0.58 },
   },
   {
     id: "warmth",
@@ -82,7 +77,7 @@ export const DRILLS: Drill[] = [
     ],
     scoreScript: false,
     paceBand: [120, 170],
-    weights: { loudness: 0.12, control: 0.14, pace: 0.14, melody: 0.12, articulation: 0.08, warmth: 0.4 },
+    weights: { loudness: 0, pace: 0, melody: 0, articulation: 0 },
   },
   {
     id: "open",
@@ -90,7 +85,7 @@ export const DRILLS: Drill[] = [
     promise: "Your words. Every meter.",
     kicker: "Free practice",
     instruction:
-      "Talk as you would to a person in the room. Cadence will watch the whole delivery: level, pace, rashness, melody, edges, and warmth.",
+      "Talk as you would to a person in the room. Cadence listens to your volume, pace, pauses, and melody, and gives you one note.",
     passages: [],
     prompts: [
       "Explain a decision you made recently to someone who disagrees with it. Give them a reason they can repeat later.",
@@ -100,7 +95,7 @@ export const DRILLS: Drill[] = [
     ],
     scoreScript: false,
     paceBand: [120, 175],
-    weights: { loudness: 0.18, control: 0.18, pace: 0.18, melody: 0.16, articulation: 0.12, warmth: 0.18 },
+    weights: { loudness: 0.4, pace: 0.35, melody: 0.25, articulation: 0 },
   },
 ];
 

@@ -8,10 +8,11 @@ export type Reference = {
 /**
  * Sources that shape how Cadence words its numbers, and the limits it states.
  *
- * Honesty rule for this file: every numeric band Cadence uses (the ~7.5 dB
- * "rash" jump, the +/-3.5 dB pocket, the per-drill words-per-minute ranges, the
- * semitone melody buckets, the warmth phrase lists) is a practice heuristic
- * chosen to make a note actionable. None of them are calibrated against listener
+ * Honesty rule for this file: every numeric band Cadence uses (the
+ * +/-3.5 dB green band, the 5 dB swing limit, the 0.4 s pause, the 12 s stretch,
+ * the per-drill words-per-minute ranges, the semitone melody buckets) is a
+ * practice heuristic chosen to make a note actionable. The volume and pause
+ * limits were tested on 40 LibriSpeech readers. None of them are calibrated against listener
  * judgment or a normative population, and Cadence has not run a calibration
  * study. The references below justify the *cautious framing* of the meters, not
  * the specific thresholds.
@@ -23,7 +24,7 @@ export const REFERENCES: Reference[] = [
       "Koenecke, A., Nam, A., Lake, E., Nudell, J., Quartey, M., Mengesha, Z., Toups, C., Rickford, J. R., Jurafsky, D., & Goel, S. (2020). Racial disparities in automated speech recognition. PNAS, 117(14), 7684–7689.",
     link: "https://doi.org/10.1073/pnas.1915768117",
     why:
-      "Five commercial speech recognizers showed an average word error rate of 0.35 for Black speakers versus 0.19 for white speakers. This is why Cadence treats a script mismatch or a missing warmth phrase as a difference in recognized words, never as a verdict on the speaker, and keeps its acoustic meters independent of transcription.",
+      "Five commercial speech recognizers showed an average word error rate of 0.35 for Black speakers versus 0.19 for white speakers. This is why Cadence treats a script mismatch as a difference in recognized words, never as a verdict on the speaker, and keeps its acoustic meters independent of transcription.",
   },
   {
     id: "yuan2006",
@@ -31,7 +32,7 @@ export const REFERENCES: Reference[] = [
       "Yuan, J., Liberman, M., & Cieri, C. (2006). Towards an integrated understanding of speaking rate in conversation. Proceedings of Interspeech 2006, 541–544.",
     link: "http://itre.cis.upenn.edu/myl/llog/icslp06_final.pdf",
     why:
-      "Conversational English rate varies widely with topic, relationship, and speaker, and the figure changes depending on whether pauses are counted. Cadence measures words per minute of time actually speaking, so its bands are per-drill practice targets, not a single universal speed.",
+      "Conversational English rate varies widely with topic, relationship, and speaker, and the figure changes depending on whether pauses are counted. Cadence counts from the first word to the last, pauses included, and its bands are per-drill practice targets, not a single universal speed.",
   },
   {
     id: "jacewicz2010",

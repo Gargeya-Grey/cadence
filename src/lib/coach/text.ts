@@ -15,23 +15,14 @@ export type ScriptAlignment = {
   firstMiss: string | null;
 };
 
-export type WarmthReport = {
-  score: number;
-  questions: number;
-  acknowledgements: string[];
-  harsh: string[];
-  youCount: number;
-  iCount: number;
-  notes: string[];
-};
-
 const DEFINITE = /^(um+|uh+|er+|erm+|hmm+|mm+)$/;
 
 export function tokenize(text: string): string[] {
   return text
+    .normalize("NFC")
     .toLowerCase()
     .replace(/[’]/g, "'")
-    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, " ")
     .split(/\s+/)
     .map((word) => word.replace(/^'+|'+$/g, ""))
     .filter(Boolean);
@@ -79,7 +70,14 @@ export function transcriptParts(text: string): { text: string; filler: boolean }
   return parts;
 }
 
-export function alignScript(reference: string, heard: string): ScriptAlignment | null {
+/** Reading this much of a script is a complete reading. What is missing after it was missed. */
+const COMPLETE = 0.85;
+
+export function alignScript(
+  reference: string,
+  heard: string,
+  { finished = false }: { finished?: boolean } = {},
+): ScriptAlignment | null {
   const ref = tokenize(reference);
   const hyp = tokenize(heard);
   if (ref.length === 0 || hyp.length < 4) return null;
@@ -107,6 +105,7 @@ export function alignScript(reference: string, heard: string): ScriptAlignment |
   for (let column = 1; column <= ref.length; column++) {
     if (lastRow[column] < lastRow[end]) end = column;
   }
+  if (finished && end >= ref.length * COMPLETE) end = ref.length;
 
   let heardIndex = comparedWords;
   let scriptIndex = end;
@@ -160,98 +159,22 @@ export function originalWord(script: string, token: string): string {
   return match?.[0] ?? token;
 }
 
-const ACKNOWLEDGEMENTS: { phrase: string; label: string }[] = [
-  { phrase: "i hear", label: "I hear" },
-  { phrase: "i understand", label: "I understand" },
-  { phrase: "i can see", label: "I can see" },
-  { phrase: "that makes sense", label: "that makes sense" },
-  { phrase: "thank you", label: "thank you" },
-  { phrase: "thanks for", label: "thanks" },
-  { phrase: "i appreciate", label: "I appreciate" },
-  { phrase: "sounds like", label: "sounds like" },
-  { phrase: "must have been", label: "must have been" },
-  { phrase: "i'm sorry", label: "I'm sorry" },
-  { phrase: "i am sorry", label: "I am sorry" },
-  { phrase: "we'll figure", label: "we'll figure" },
-  { phrase: "we can", label: "we can" },
-  { phrase: "let's", label: "let's" },
-  { phrase: "how can i", label: "how can I" },
-  { phrase: "what do you need", label: "what do you need" },
-  { phrase: "what would help", label: "what would help" },
-  { phrase: "i know this", label: "I know this" },
-];
-
-const HARSH: { phrase: string; label: string }[] = [
-  { phrase: "you always", label: "you always" },
-  { phrase: "you never", label: "you never" },
-  { phrase: "you should have", label: "you should have" },
-  { phrase: "you should've", label: "you should've" },
-  { phrase: "your fault", label: "your fault" },
-  { phrase: "obviously", label: "obviously" },
-  { phrase: "whatever", label: "whatever" },
-  { phrase: "just calm", label: "just calm" },
-  { phrase: "not my problem", label: "not my problem" },
-  { phrase: "i don't care", label: "I don't care" },
-  { phrase: "you failed", label: "you failed" },
-  { phrase: "you didn't", label: "you didn't" },
-];
-
-export const WARMTH_MIN_WORDS = 18;
-
-export function scoreWarmth(text: string): WarmthReport | null {
-  const tokens = tokenize(text);
-  if (tokens.length < WARMTH_MIN_WORDS) return null;
-
-  const haystack = ` ${tokens.join(" ")} `;
-  const acknowledgements = unique(
-    ACKNOWLEDGEMENTS.filter((item) => haystack.includes(` ${item.phrase} `)).map((item) => item.label),
-  );
-  const harsh = unique(
-    HARSH.filter((item) => haystack.includes(` ${item.phrase} `)).map((item) => item.label),
-  );
-  const markedQuestions = text.match(/\?+/g)?.length ?? 0;
-  const questions = markedQuestions || Number(startsWithQuestion(tokens));
-  const youCount = tokens.filter((token) => token === "you" || token === "your").length;
-  const iCount = tokens.filter((token) => token === "i" || token === "i'm" || token === "i've").length;
-
-  let score = 56;
-  score += Math.min(3, acknowledgements.length) * 9;
-  score += Math.min(2, questions) * 6;
-  score += Math.min(2, (haystack.match(/ we /g)?.length ?? 0)) * 3;
-  if (youCount >= 2 && harsh.length === 0) score += 4;
-  if (iCount > youCount * 3 && youCount === 0) score -= 6;
-  score -= harsh.length * 14;
-  score = Math.round(clamp01(score / 100) * 100);
-
-  const notes: string[] = [];
-  if (harsh.length > 0) {
-    notes.push(`The transcript includes “${harsh[0]}”. Try stating what happened without assigning blame.`);
-  }
-  if (acknowledgements.length > 0) {
-    notes.push(`The transcript includes “${acknowledgements[0]}”, a phrase that can acknowledge the other person.`);
-  }
-  if (questions > 0) {
-    notes.push("The wording suggests you asked a question.");
-  }
-  if (notes.length === 0) {
-    notes.push("Try one sentence that names what the other person is dealing with.");
-  }
-
-  return { score, questions, acknowledgements, harsh, youCount, iCount, notes };
+/** How many sentences a written passage has. */
+export function countSentences(text: string): number {
+  return text.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
 }
 
-function startsWithQuestion(tokens: string[]): boolean {
-  const opening = tokens.slice(0, 2).join(" ");
-  return /^(how|what|when|where|why|who) (can|could|would|will|do|does|did|is|are|was|were|has|have|should)$/.test(opening)
-    || /^(can|could|would|will|do|does|did|is|are|was|were|has|have|should) (i|you|we|they|he|she|it)$/.test(opening);
+/** The first thing a person said: their first sentence, or its first eight words. */
+export function openingWords(text: string): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const sentence = words.findIndex((word, i) => i >= 2 && /[.!?।]$/.test(word)) + 1;
+  const end = sentence > 0 && sentence <= 12 ? sentence : 8;
+  const opening = words.slice(0, end).join(" ").replace(/[.,;:।]+$/, "");
+  return end < words.length && end !== sentence ? `${opening}…` : opening;
 }
 
 function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
-}
-
-function unique(values: string[]): string[] {
-  return [...new Set(values)];
 }
 
 function escapeRegExp(value: string): string {

@@ -1,5 +1,10 @@
-import { DRILLS, type Drill, type DrillId } from "./drills";
-import type { DimensionScore } from "./coach/metrics";
+import { DRILLS, type DimensionId, type Drill, type DrillId } from "./drills";
+
+/** Control and Warmth were scored until version 3. Passes saved with them still open. */
+type SavedDimensionId = DimensionId | "control" | "warmth";
+
+/** The rules behind new scores. Scores from other versions are never compared with them. */
+export const SCORING_VERSION = 3;
 
 export type SavedSession = {
   id: string;
@@ -9,8 +14,10 @@ export type SavedSession = {
   overall: number | null;
   headline: string;
   transcript: string;
-  dimensions: Pick<DimensionScore, "id" | "label" | "score">[];
-  scoringVersion?: 2;
+  dimensions: { id: SavedDimensionId; label: string; score: number | null }[];
+  scoringVersion?: 2 | typeof SCORING_VERSION;
+  /** The transcription language, saved since version 3. */
+  language?: string;
   transcriptInterrupted?: boolean;
 };
 
@@ -24,7 +31,7 @@ type HistorySnapshot =
 type StoredHistory = { snapshot: ReadableHistory; skippedRows: unknown[] };
 
 const KEY = "cadence.sessions.v1";
-const DIMENSION_IDS = new Set(Object.keys(DRILLS[0].weights));
+const DIMENSION_IDS = new Set<string>([...Object.keys(DRILLS[0].weights), "control", "warmth"]);
 const EMPTY: StoredHistory = { snapshot: { status: "ready", sessions: [], skipped: 0 }, skippedRows: [] };
 const UNAVAILABLE: HistorySnapshot = { status: "unavailable" };
 const UNREADABLE: HistorySnapshot = { status: "unreadable" };
@@ -154,9 +161,14 @@ export function saveSession(session: SavedSession): void {
   const history = readSessions(storage.getItem(KEY));
   if (!history) throw new Error("Saved sessions could not be read.");
   if (!isSession(session)) throw new Error("This session could not be saved.");
-  const next = [session, ...history.snapshot.sessions.filter((item) => item.id !== session.id)].slice(0, 40);
+  const next = [session, ...history.snapshot.sessions.filter((item) => item.id !== session.id)];
   storage.setItem(KEY, JSON.stringify([...next, ...history.skippedRows]));
   for (const listener of listeners) listener();
+}
+
+/** A full browser is the one failure the person can fix: export the passes, then clear them. */
+export function isStorageFull(error: unknown): boolean {
+  return error instanceof DOMException && /^(QuotaExceededError|NS_ERROR_DOM_QUOTA_REACHED)$/.test(error.name);
 }
 
 export function clearSessions(): void {
@@ -167,18 +179,20 @@ export function clearSessions(): void {
 
 export function getComparableScores(drill: Drill, sessions: SavedSession[]) {
   const scored = sessions.flatMap((session) => {
-    if (session.drillId !== drill.id || session.scoringVersion !== 2 || session.overall === null) return [];
-    const measurements = session.dimensions
-      .filter(({ id, score }) => score !== null && drill.weights[id] > 0)
+    if (session.drillId !== drill.id || session.scoringVersion === undefined || session.overall === null) return [];
+    const measured = session.dimensions
+      .filter(({ id, score }) => score !== null && (drill.weights as Partial<Record<string, number>>)[id])
       .map(({ id }) => id)
-      .sort()
-      .join(",");
-    if (!measurements) return [];
-    return [{ createdAt: session.createdAt, overall: session.overall, measurements }];
+      .sort();
+    if (measured.length === 0) return [];
+    // A pass with words is measured on more than a pass without them.
+    const withWords = session.transcript !== "" && !session.transcriptInterrupted;
+    const rules = [session.scoringVersion, session.language, withWords, ...measured].join(",");
+    return [{ createdAt: session.createdAt, overall: session.overall, rules }];
   });
   const [latest, ...older] = scored;
   if (!latest) return null;
-  const earlier = older.find((pass) => pass.measurements === latest.measurements);
+  const earlier = older.find((pass) => pass.rules === latest.rules);
   return earlier ? { latest, earlier } : null;
 }
 
@@ -207,7 +221,8 @@ function isSession(value: unknown): value is SavedSession {
     typeof session.headline === "string" &&
     typeof session.transcript === "string" &&
     (session.transcriptInterrupted === undefined || typeof session.transcriptInterrupted === "boolean") &&
-    (session.scoringVersion === undefined || session.scoringVersion === 2) &&
+    (session.scoringVersion === undefined || session.scoringVersion === 2 || session.scoringVersion === SCORING_VERSION) &&
+    (session.language === undefined || typeof session.language === "string") &&
     Array.isArray(session.dimensions) &&
     session.dimensions.every(isDimension) &&
     new Set(session.dimensions.map(({ id }) => id)).size === session.dimensions.length

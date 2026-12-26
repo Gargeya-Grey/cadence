@@ -65,6 +65,9 @@ export function downsample(samples: Float32Array, factor: number): Float32Array 
   return out;
 }
 
+/** Under this a buffer holds no voice, not even on a very quiet microphone. */
+export const QUIETEST_VOICE_DB = -85;
+
 /**
  * YIN fundamental-frequency estimate for a speech-range voice.
  * Returns null when the buffer is quiet, noisy, or outside 75–420 Hz.
@@ -78,7 +81,7 @@ export function detectPitch(
 
   let energy = 0;
   for (let i = 0; i < n; i++) energy += samples[i] * samples[i];
-  if (energy / n < 1e-5) return null;
+  if (dbFromRms(Math.sqrt(energy / n)) < QUIETEST_VOICE_DB) return null;
 
   const minHz = 75;
   const maxHz = 420;
@@ -192,6 +195,9 @@ export function createGate(): GateState {
   };
 }
 
+/** A pitched sound counts as voice from this far above the room noise. */
+export const PITCHED_DB = 4;
+
 /**
  * Tracks a room-noise floor and decides whether the current frame is voice.
  * A flat, loud opening is treated as speech with the floor placed under it,
@@ -240,6 +246,6 @@ export function stepGate(
 
 function classify(state: GateState, dbfs: number, pitched: boolean): GateState {
   const levelSpeech = dbfs > state.noiseDb + 10;
-  const pitchedSpeech = pitched && dbfs > state.noiseDb + 4;
+  const pitchedSpeech = pitched && dbfs > state.noiseDb + PITCHED_DB;
   return { ...state, speaking: levelSpeech || pitchedSpeech, hangMs: 0 };
 }

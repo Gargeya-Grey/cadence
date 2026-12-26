@@ -1,7 +1,8 @@
 import { transcriptParts } from "@/lib/coach/text";
 
-export function TranscriptText({ text }: { text: string }) {
-  const parts = transcriptParts(text);
+export function TranscriptText({ text, english = true }: { text: string; english?: boolean }) {
+  // The filler list is English. "Er" is an ordinary word in German.
+  const parts = english ? transcriptParts(text) : [{ text, filler: false }];
   return (
     <>
       {parts.map((part, index) =>

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { DRILLS } from "@/lib/drills";
 import { formatClock, scoreWord } from "@/lib/format";
+import { languageSupportsWording } from "@/lib/settings";
 import {
   clearSessions,
   writeHistory,
@@ -22,6 +23,7 @@ import {
   getSessionsSnapshot,
   subscribeSessions,
   sessionsToJSON,
+  SCORING_VERSION,
   type SavedSession,
 } from "@/lib/storage";
 
@@ -78,8 +80,8 @@ export function ProgressBoard() {
         Practice history
       </h1>
       <p className="mt-3 max-w-[70ch] text-base leading-relaxed text-muted-foreground">
-        Saved passes stay in this browser. Cadence compares scores from the same drill when both passes used the
-        same scoring rules and measurements.
+        Saved passes stay in this browser. Cadence compares scores from the same drill and language when both
+        passes used the same scoring rules and measurements.
       </p>
 
       {sessions.length > 0 && (
@@ -187,7 +189,7 @@ function SessionRow({ session }: { session: SavedSession }) {
         <p className="text-sm">
           {session.overall === null ? "No overall score" : (
             <>
-              {session.scoringVersion === 2 ? "Overall" : "Earlier scoring"}{" "}
+              {session.scoringVersion === SCORING_VERSION ? "Overall" : "Earlier scoring"}{" "}
               <span className="font-mono text-base">{session.overall}</span> / 100
             </>
           )}
@@ -210,7 +212,10 @@ function SessionRow({ session }: { session: SavedSession }) {
         {session.transcriptInterrupted && <p className="mt-2 text-sm">Transcription was interrupted. Only acoustic measurements counted.</p>}
         {session.transcript ? (
           <p className="mt-3 wrap-anywhere text-sm leading-relaxed">
-            <TranscriptText text={session.transcript} />
+            <TranscriptText
+              text={session.transcript}
+              english={session.language === undefined || languageSupportsWording(session.language)}
+            />
           </p>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">No transcript was saved for this pass.</p>

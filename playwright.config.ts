@@ -1,4 +1,18 @@
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+
+const microphone = (...args: string[]) => ({
+  ...devices["Desktop Chrome"],
+  permissions: ["microphone"],
+  launchOptions: {
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+      ...args,
+    ],
+  },
+});
 
 /**
  * End-to-end checks run against the production build in a real browser. The
@@ -19,21 +33,14 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    // A fake audio device lets the real microphone path run in headless CI
+    // without hardware. Other tests are unaffected by it.
+    { name: "chromium", testIgnore: /voice\.spec/, use: microphone() },
+    // The same path with a recorded reader as the microphone.
     {
-      name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        // A fake audio device lets the real microphone path run in headless CI
-        // without hardware. Other tests are unaffected by it.
-        permissions: ["microphone"],
-        launchOptions: {
-          args: [
-            "--use-fake-ui-for-media-stream",
-            "--use-fake-device-for-media-stream",
-            "--autoplay-policy=no-user-gesture-required",
-          ],
-        },
-      },
+      name: "voice",
+      testMatch: /voice\.spec/,
+      use: microphone(`--use-file-for-fake-audio-capture=${join(__dirname, "e2e/voice-5694.wav")}%noloop`),
     },
   ],
   webServer: {

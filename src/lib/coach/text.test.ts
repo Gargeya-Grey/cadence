@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { alignScript, findFillers, scoreWarmth, tokenize } from "./text";
+import { alignScript, countSentences, findFillers, openingWords, tokenize } from "./text";
 import { DRILLS } from "../drills";
 
 describe("findFillers", () => {
@@ -120,41 +120,31 @@ describe("alignScript", () => {
   });
 });
 
-describe("scoreWarmth", () => {
-  it("rates acknowledgement above blame", () => {
-    const kind = scoreWarmth(
-      "I hear that you were overwhelmed, and that makes sense. What do you need from me so we can finish this together?",
-    );
-    const harsh = scoreWarmth(
-      "You never ask for help and you always miss the deadline. You should have told me. Obviously this is your fault and I don't care why.",
-    );
-    assert.ok(kind);
-    assert.ok(harsh);
-    assert.ok(kind.score > harsh.score + 20);
-    assert.ok(kind.acknowledgements.length > 0);
-    assert.ok(harsh.harsh.length > 0);
+describe("tokenize", () => {
+  it("counts the words of every language the app offers", () => {
+    for (const [text, count] of [
+      ["मैं आपको समझता हूँ, धन्यवाद।", 5],
+      ["Das wäre für mich schön, größer geht's nicht.", 8],
+      ["Você não está sozinho; ação já.", 6],
+      ["¿Qué te pasó, señor?", 4],
+      ["Ça a été très dur, l'été.", 6],
+      ["Two-step plan for 2026", 5],
+    ] as const) {
+      assert.equal(tokenize(text).length, count, `${text}: ${tokenize(text).join("|")}`);
+    }
   });
+});
 
-  it("waits until there are enough words", () => {
-    assert.equal(scoreWarmth("Thanks, I hear you."), null);
+describe("openingWords", () => {
+  it("takes the first sentence, or the first eight words when there is no punctuation", () => {
+    assert.equal(openingWords("Okay. I hear you. That was hard."), "Okay. I hear you");
+    assert.equal(openingWords("one two three four five six seven eight nine"), "one two three four five six seven eight…");
+    assert.equal(openingWords("I hear you"), "I hear you");
+    assert.equal(openingWords("  "), "");
   });
+});
 
-  it("counts an opening question once whether the recognizer includes punctuation or leaves it out", () => {
-    const question = "Could you let me know what would make it easier to ask for help with a deadline next time";
-    assert.equal(scoreWarmth(question)?.questions, 1);
-    assert.equal(scoreWarmth(`${question}?`)?.questions, 1);
-  });
-
-  it("does not treat an opening statement as a question", () => {
-    const statement = "What I need is a clear plan for the rest of the work so we can decide together what we need to change.";
-    assert.equal(scoreWarmth(statement)?.questions, 0);
-  });
-
-  it("does not treat longer words as blame", () => {
-    const calm =
-      "Please just calmly walk me through the timeline and the shipment status before we choose a date for the next review meeting together.";
-    const report = scoreWarmth(calm);
-    assert.ok(report);
-    assert.deepEqual(report.harsh, []);
-  });
+it("counts the sentences of a passage", () => {
+  assert.equal(countSentences(DRILLS.find((drill) => drill.id === "unrush")!.passages[0]), 3);
+  assert.equal(countSentences("Version 2.5 is out. Good."), 2);
 });

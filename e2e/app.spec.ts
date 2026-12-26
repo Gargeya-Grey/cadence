@@ -23,8 +23,12 @@ test("navigates between Practice, Progress, and Method", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "What the room is actually hearing." }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Practice" }).click();
+  await expect(page.locator('nav [aria-current="page"]')).toHaveText("Method");
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.getByRole("link", { name: "Practice" }).evaluate((link: HTMLElement) => link.click());
   await expect(page.getByRole("heading", { name: "What do you need to say?" })).toBeVisible();
+  await expect(page.locator('nav [aria-current="page"]')).toHaveText("Practice");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("the Level example plays through to a review without a microphone", async ({ page }) => {

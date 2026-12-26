@@ -92,7 +92,7 @@ CADENCE_URL=https://gargeya-grey.github.io/cadence/ npm run test:published
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generate Next route types, then `tsc --noEmit` |
 | `npm test` | Unit tests for signal, frame, text, metrics, cues, storage, and settings |
-| `npm run test:e2e` | Build, then run the browser end-to-end and accessibility suite |
+| `npm run test:e2e` | Build the files that are published, then run the browser end-to-end and accessibility suite on them |
 | `npm run test:published` | Run the same browser suite against the copy at `CADENCE_URL` |
 
 Continuous integration runs lint, typecheck, tests, and the production build on

@@ -2,7 +2,10 @@ import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 /** A published copy to check instead of a local build, such as https://gargeya-grey.github.io/cadence/ */
-const published = process.env.CADENCE_URL;
+const published = process.env.CADENCE_URL?.replace(/\/*$/, "/");
+/** Set when the exported files are tested, as they are published. */
+const folder = process.env.PUBLISH_UNDER;
+const local = `http://localhost:3847${folder ?? ""}/`;
 const reader = `--use-file-for-fake-audio-capture=${join(__dirname, "e2e/voice-5694.wav")}%noloop`;
 
 const microphone = (...args: string[]) => ({
@@ -32,7 +35,7 @@ export default defineConfig({
   timeout: 40_000,
   expect: { timeout: 15_000 },
   use: {
-    baseURL: published ?? "http://localhost:3847",
+    baseURL: published ?? local,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -55,8 +58,8 @@ export default defineConfig({
     },
   ],
   webServer: published ? undefined : {
-    command: "npm run serve:e2e",
-    url: "http://localhost:3847",
+    command: folder ? "node scripts/serve-export.mjs" : "npm run serve:e2e",
+    url: local,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

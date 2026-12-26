@@ -141,16 +141,39 @@ test("the same voice twice is not called better", async ({ page }) => {
   await expect(page.getByRole("textbox")).toBeFocused();
 });
 
-test("words typed while the page is still arriving are kept", async ({ page }) => {
-  await page.route(/\.js/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    await route.continue();
-  });
+test("words typed before the page's code arrives are kept", async ({ page }) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/\.js/, async (route) => { await arrived; await route.continue(); });
   await page.goto("./", { waitUntil: "commit" });
+  await page.getByRole("textbox").click();
+  await page.keyboard.type(QUESTION);
+  await expect(button(page, "Start microphone")).toBeDisabled();
+  arrive();
+  await expect(button(page, "Start microphone")).toBeEnabled();
+  await expect(page.getByRole("textbox")).toHaveValue(QUESTION);
+  await button(page, "Start microphone").click();
+  await expect(page.locator(".reading")).toHaveText(QUESTION);
+});
+
+test("leaving in the middle of a take closes the microphone", async ({ page }) => {
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => Object.assign(window, { heard: await open(wanted) }).heard;
+  });
+  await page.goto("./");
   await page.getByRole("textbox").fill(QUESTION);
   await button(page, "Start microphone").click();
   await expect(button(page, "Stop and review")).toBeVisible();
-  await expect(page.locator(".reading")).toHaveText(QUESTION);
+  await page.waitForTimeout(1000);
+  const state = () => page.evaluate(() => (window as unknown as { heard: MediaStream }).heard.getTracks()[0].readyState);
+  expect(await state()).toBe("live");
+  await page.getByRole("link", { name: "Method" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What the room is actually hearing.");
+  expect(await state()).toBe("ended");
+  await page.getByRole("link", { name: "Practice" }).click();
+  await expect(page.getByText("The previous pass ended when you left the practice room.")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveValue(QUESTION);
 });
 
 test("an empty box asks for words and leaves the microphone closed", async ({ page }) => {

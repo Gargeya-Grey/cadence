@@ -39,7 +39,12 @@ export function TakePlayer({ take, autoPlay = false }: { take: Take; autoPlay?: 
   function toggle() {
     const player = audio.current;
     if (!player) return;
-    if (player.paused) void player.play().catch(() => setBroken(true));
+    if (player.paused) {
+      void player.play().catch((error: unknown) => {
+        // Pausing before the sound begins also rejects, and the take is fine.
+        if (error instanceof DOMException && error.name === "NotSupportedError") setBroken(true);
+      });
+    }
     else player.pause();
   }
 
@@ -74,6 +79,10 @@ export function TakePlayer({ take, autoPlay = false }: { take: Take; autoPlay?: 
           setPlaying(true);
         }}
         onPause={() => setPlaying(false)}
+        onEmptied={() => {
+          setPlaying(false);
+          setPlayed(0);
+        }}
         onTimeUpdate={(event) => setPlayed(Math.min(1, (event.currentTarget.currentTime * 1000) / Math.max(1, lengthMs)))}
         onEnded={() => {
           setPlaying(false);

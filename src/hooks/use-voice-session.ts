@@ -38,7 +38,7 @@ import {
 } from "@/lib/settings";
 
 /** A take that is slow to arrive must not hold back the review. */
-const SOUND_WAIT_MS = 1500;
+const SOUND_WAIT_MS = 800;
 
 const READY_LINE = "Leave a short silence, then begin your first sentence.";
 
@@ -245,6 +245,14 @@ export function useVoiceSession() {
     const interrupted = transcriptInterrupted.current;
     const own = drillRef.current.id === "own";
     const outline = own ? outlineOf(samplesRef.current) : [];
+    const recorded = soundRef.current;
+    soundRef.current = null;
+    let sound: Blob | null = null;
+    if (own && !result.insufficient) {
+      const late = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), SOUND_WAIT_MS));
+      sound = await Promise.race([recorded, late]);
+      if (!mounted.current || passGeneration !== generation.current) return;
+    }
     if (!fromExample && !result.insufficient) {
       try {
         await writeHistory(() => saveSession({
@@ -268,14 +276,8 @@ export function useVoiceSession() {
         setSaved(isStorageFull(caught) ? "full" : "failed");
       }
     }
-    if (own && !result.insufficient) {
-      const late = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), SOUND_WAIT_MS));
-      const sound = await Promise.race([soundRef.current ?? null, late]);
-      if (mounted.current && passGeneration === generation.current) {
-        setTakes((kept) => keepTake(kept, { sound, review: result, outline }));
-      }
-    }
     if (!mounted.current || passGeneration !== generation.current) return;
+    if (own && !result.insufficient) setTakes((kept) => keepTake(kept, { sound, review: result, outline }));
     setReview(result);
     setInterim("");
     setBusy(false);

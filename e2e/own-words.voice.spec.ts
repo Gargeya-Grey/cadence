@@ -134,6 +134,7 @@ test("the same voice twice is not called better", async ({ page }) => {
 
   await button(page, "New words").click();
   await expect(page.getByRole("textbox")).toHaveValue("");
+  await expect(page.getByRole("textbox")).toBeFocused();
 });
 
 test("an empty box asks for words and leaves the microphone closed", async ({ page }) => {
@@ -156,6 +157,38 @@ test("a try that is too short keeps the first take and its note", async ({ page 
   await expect(page.getByRole("heading", { level: 2 })).toContainText("Too little speech");
   await button(page, "Say it again").click();
   await expect(page.locator("article:visible")).toContainText("Bring the last sentence up");
+});
+
+test("a lost microphone is named before anything is asked, and its take plays", async ({ page }) => {
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => {
+      const stream = await open(wanted);
+      Object.assign(window, { unplug: () => {
+        const [track] = stream.getAudioTracks();
+        track.stop();
+        track.dispatchEvent(new Event("ended"));
+      } });
+      return stream;
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("textbox").fill(QUESTION);
+  await button(page, "Start microphone").click();
+  await page.waitForTimeout(8000);
+  await page.evaluate(() => (window as unknown as { unplug: () => void }).unplug());
+  await expect(page.getByRole("heading", { name: "What do you expect to hear?" })).toBeVisible();
+  await expect(page.getByText("Microphone input ended.")).toHaveCount(1);
+  await button(page, "Too fast").click();
+  expect((await soundOf(page, 0)).seconds).toBeGreaterThan(6);
+});
+
+test("a recorder that fails costs the playback and not the pass", async ({ page }) => {
+  await page.addInitScript(() => { MediaRecorder.prototype.stop = () => { throw new DOMException("gone", "InvalidStateError"); }; });
+  await page.goto("/");
+  await page.getByRole("textbox").fill(QUESTION);
+  await speak(page, 8000);
+  await expect(page.getByText("Saved in this browser")).toBeVisible();
 });
 
 test("a browser that cannot record still gives the note", async ({ page }) => {

@@ -4,8 +4,11 @@ import type { Practising } from "./metrics";
 export type Measures = {
   swingDb: number | null;
   stretchMs: number | null;
+  pauses: number | null;
   paceWpm: number | null;
   melodySpread: number | null;
+  /** From the first word to the last. */
+  spokenMs: number;
 };
 
 export type Change = "better" | "same" | "worse";
@@ -19,6 +22,12 @@ export type Change = "better" | "same" | "worse";
  * tested on readers: 15 words a minute is a tenth of ordinary speed.
  */
 const STEP = { volume: 4, pauses: 6000, melody: 0.9, pace: 15 } as const;
+
+/** A voice has less time to drift, or to run on, in a much shorter take. */
+function lengthsDiffer(before: Measures, after: Measures, practising: Practising): boolean {
+  const [short, long] = [before.spokenMs, after.spokenMs].sort((a, b) => a - b);
+  return (practising === "volume" || practising === "pauses") && short < long / 2;
+}
 
 /**
  * Did the one thing in the note change? Null when either take could not measure
@@ -45,6 +54,9 @@ export function compareTakes(
   };
   const [first, second] = [miss(before), miss(after)];
   if (first == null || second == null) return null;
+  if (lengthsDiffer(before, after, practising)) return null;
+  // Stopping sooner is not pausing.
+  if (practising === "pauses" && after.pauses === 0) return "same";
   const gain = first - second;
   // Someone just outside the range has little to gain, so entering it counts when the speed really moved.
   if (practising === "pace" && first > 0 && second === 0) {
@@ -58,7 +70,7 @@ export type Choice = "first" | "second" | "neither";
 
 const SUBJECT: Record<Practising, string> = {
   volume: "how steady your volume was",
-  pauses: "how long you spoke without a pause",
+  pauses: "the pauses you left",
   pace: "your pace",
   melody: "how far your pitch moved",
 };
@@ -85,6 +97,9 @@ export function answerTakes({ before, after, practising, paceBand, numbers: [fir
     };
   }
   const change = compareTakes(before, after, practising, paceBand);
+  if (!change && lengthsDiffer(before, after, practising)) {
+    return { lead: "This one is for your ear.", detail: "One take is less than half as long as the other, so Cadence cannot compare them fairly." };
+  }
   if (!change) {
     return { lead: "This one is for your ear.", detail: `Cadence could not measure ${SUBJECT[practising]} in both takes.` };
   }

@@ -37,7 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteHeader />
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
         <footer className="mx-auto w-full max-w-6xl px-5 py-8 text-xs leading-relaxed text-muted-foreground">
-          Cadence measures loudness, pitch, and pace on this device, and keeps no recording once you close the page. Transcripts use the browser’s speech recognizer.
+          Cadence measures loudness, pitch, and pauses on this device, and keeps no recording once you close the page. Transcripts use the browser’s speech recognizer.
         </footer>
       </body>
     </html>

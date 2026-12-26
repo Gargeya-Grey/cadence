@@ -46,7 +46,7 @@ An example pass is built in, so you can see the room before you grant the microp
 ## Privacy
 
 - Loudness, pitch, and pauses are measured **in the browser**. Cadence does not upload your voice and has no account.
-- With **Your words**, the last two takes are kept in the memory of the open page so you can listen back. They are not saved or sent, and they are gone when you close or reload the page, choose a drill, or start new words. The drills keep no audio.
+- With **Your words**, the last two takes are kept in the memory of the open page so you can listen back. Cadence does not save or send them, and they are gone when you close or reload the page, choose a drill, or start new words. The drills keep no audio.
 - Transcripts, words a minute, fillers, and diction matching use the speech recognizer built into the browser. **In Chrome, that recognizer sends audio to Google.** Transcription starts off. Enable **Transcribe my words** before a pass to have your words counted. Diction and Warmth ask before they start. Without it you still get a note about your voice.
 - You can pick the **transcription language**. Words are counted in every language on the list. Fillers, the script match, and the words-a-minute targets are built for English and stay off for other languages.
 - **Export as JSON** on the Progress page takes your saved passes out of the browser so you can check the scores against a listener.

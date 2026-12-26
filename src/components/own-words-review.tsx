@@ -21,6 +21,7 @@ export function OwnWordsReview({
   targetMs,
   takes,
   heard,
+  notices,
   note,
 }: {
   words: string;
@@ -28,6 +29,8 @@ export function OwnWordsReview({
   takes: Take[];
   /** False when this pass had too little speech to become a take. */
   heard: boolean;
+  /** What happened to the pass itself, such as a lost microphone. */
+  notices: ReactNode;
   /** The one note, shown last. */
   note: (focus: boolean) => ReactNode;
 }) {
@@ -46,9 +49,10 @@ export function OwnWordsReview({
       <p className="line-clamp-2 wrap-anywhere font-serif text-lg leading-snug">{words}</p>
       {heard && after && targetMs != null && (
         <p className="mt-1 text-sm text-muted-foreground">
-          You spoke for {formatClock(after.review.spokenMs)}. You aimed for {formatClock(targetMs)}.
+          You spoke for {formatClock(after.review.measures.spokenMs)}. You aimed for {formatClock(targetMs)}.
         </p>
       )}
+      {notices}
     </div>
   );
 
@@ -85,7 +89,7 @@ export function OwnWordsReview({
         </section>
         {choice ? note(false) : (
           <p className="mt-5 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            Listen to both and choose. Then Cadence tells you what it heard.
+            {before.sound && after.sound ? "Listen to both and choose." : "Choose the take that felt better."} Then Cadence tells you what it heard.
           </p>
         )}
       </>

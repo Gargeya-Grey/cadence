@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { compareTakes, type Change, type Measures } from "./compare";
 import { hear, VOICES, type Voice } from "./fixtures/voices";
+import { reviewSession, type Sample } from "./metrics";
+import { drillById } from "../drills";
 import { SWING_LIMIT_DB, volumeReport } from "./volume";
 
 const BAND = [120, 175] as const;
-const none: Measures = { swingDb: null, stretchMs: null, paceWpm: null, melodySpread: null };
+const none: Measures = { swingDb: null, stretchMs: null, pauses: null, paceWpm: null, melodySpread: null, spokenMs: 20000 };
 
 type Gain = (share: number, seconds: number) => number;
 const even: Gain = () => 0;
@@ -61,7 +63,35 @@ describe("the other notes", () => {
     assert.equal(compareTakes({ ...none, melodySpread: 0.8 }, { ...none, melodySpread: 1.2 }, "melody", BAND), "same");
   });
 
+  it("does not take stopping sooner for a pause", () => {
+    const long = { ...none, stretchMs: 20000, pauses: 0 };
+    assert.equal(compareTakes(long, { ...none, stretchMs: 11000, pauses: 0, spokenMs: 11000 }, "pauses", BAND), "same");
+    assert.equal(compareTakes({ ...none, swingDb: 9 }, { ...none, swingDb: 2, spokenMs: 6000 }, "volume", BAND), null);
+  });
+
   it("says nothing when a take could not measure it", () => {
     assert.equal(compareTakes({ ...none, paceWpm: 210 }, none, "pace", BAND), null);
+  });
+});
+
+describe("a second take that sinks just as much, in a bad recording", () => {
+  const sink: Gain = (share) => -10 * share;
+  const measured = (samples: Sample[]) =>
+    reviewSession({ samples, words: [], transcript: "", drill: drillById("own"), pinnedLevel: null }).measures;
+  const spoiled: [string, (voice: Voice) => Sample[]][] = [
+    ["clips", (voice) => hear(voice, { gain: sink }).map((s) => (s.dbfs > -30 ? { ...s, dbfs: -30, clipped: true } : s))],
+    ["is close to the room", (voice) => hear(voice, { gain: sink, voiceDb: -40, roomDb: -48 })],
+    ["is in a loud room", (voice) => hear(voice, { gain: sink, voiceDb: -32, roomDb: -48 })],
+  ];
+  for (const [name, record] of spoiled) {
+    it(`is never called steadier when it ${name}`, () => {
+      const said = VOICES.map((voice) => compareTakes(measured(hear(voice, { gain: sink })), measured(record(voice)), "volume", BAND));
+      assert.equal(said.filter((change) => change === "better").length, 0, said.join(" "));
+    });
+  }
+
+  it("has no pauses to compare in a loud room or with a hole in the sound", () => {
+    assert.equal(measured(hear(VOICES[0], { voiceDb: -32, roomDb: -48 })).stretchMs, null);
+    assert.equal(measured(hear(VOICES[0]).filter((s) => s.t < 5000 || s.t > 6000)).stretchMs, null);
   });
 });

@@ -12,12 +12,20 @@ export function recordStream(stream: MediaStream): Recording | null {
         if (event.data.size > 0) parts.push(event.data);
       };
       // An unplugged microphone also ends here, with the part that was heard.
-      recorder.onstop = () => resolve(parts.length ? new Blob(parts, { type: recorder.mimeType }) : null);
+      // Safari can leave the recorder without a type, and then plays only what its parts name.
+      const close = () => resolve(parts.length ? new Blob(parts, { type: recorder.mimeType || parts[0].type }) : null);
+      recorder.onstop = close;
+      recorder.onerror = close;
     });
     recorder.start();
     return {
       finish() {
-        if (recorder.state !== "inactive") recorder.stop();
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+        } catch {
+          // Losing the playback must not cost the person the pass, or leave the microphone open.
+          return Promise.resolve(null);
+        }
         return done;
       },
     };

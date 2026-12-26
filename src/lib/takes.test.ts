@@ -28,7 +28,7 @@ it("stays on the person's own words, whatever the note is about", () => {
   assert.doesNotMatch(`${review.headline} ${review.nextReason}`, /drill|passage/i);
 });
 
-const measures = (swingDb: number | null): Measures => ({ swingDb, stretchMs: null, paceWpm: null, melodySpread: null });
+const measures = (swingDb: number | null): Measures => ({ swingDb, stretchMs: null, pauses: null, paceWpm: null, melodySpread: null, spokenMs: 20000 });
 const answer = (from: number | null, to: number, choice: Choice, practising: "volume" | null = "volume") =>
   answerTakes({ before: measures(from), after: measures(to), practising, paceBand: [120, 175], numbers: [1, 2], choice });
 

@@ -78,8 +78,6 @@ export type Review = {
   dimensions: DimensionScore[];
   /** What a later take of the same words is compared on. */
   measures: Measures;
-  /** From the first word to the last. */
-  spokenMs: number;
   transcript: string;
   insufficient: boolean;
 };
@@ -102,6 +100,8 @@ export type PassInput = {
 const DEAD_DB = -85;
 /** A second of speech, at 20 frames a second. */
 const SECOND = 20;
+/** Closer to the room noise than this, the room is part of what is measured. */
+const CLEAR_OF_ROOM_DB = 17;
 /** Below this a measurement is worth a note. An even voice at the limit scores exactly this. */
 const GOOD = 82;
 
@@ -236,12 +236,15 @@ export function reviewSession(input: PassInput): Review {
     overall: verdict.scored ? weightedOverall(readings, drill) : null,
     dimensions: readings.map(({ id, label, score, detail }) => ({ id, label, score, detail })),
     measures: {
-      swingDb: volume?.swingDb ?? null,
-      stretchMs: pauses?.stretch.ms ?? null,
-      paceWpm: english ? live.paceWpm : null,
+      // Clipping and room noise both flatten the difference between loud and quiet.
+      swingDb: clipRate > 0.03 || live.snrDb == null || live.snrDb < CLEAR_OF_ROOM_DB ? null : volume?.swingDb ?? null,
+      // Soft syllables lost in the room, or a hole in the sound, look like pauses.
+      stretchMs: pauses?.count == null || live.unheardMs > 0 ? null : pauses.stretch.ms,
+      pauses: live.unheardMs > 0 ? null : pauses?.count ?? null,
+      paceWpm: english && live.unheardMs < 1000 ? live.paceWpm : null,
       melodySpread: live.melodySpread,
+      spokenMs: pauses ? pauses.endMs - pauses.startMs : 0,
     },
-    spokenMs: pauses ? pauses.endMs - pauses.startMs : 0,
     transcript: input.transcript.trim(),
     insufficient,
   };
@@ -333,7 +336,7 @@ function readVolume(report: VolumeReport | null, snr: number | null, clipRate: n
 
   let score = 100 - Math.max(0, report.swingDb - 3) * 9;
   if (snr != null && snr < 12) score = Math.min(score, 50);
-  else if (snr != null && snr < 17) score -= 8;
+  else if (snr != null && snr < CLEAR_OF_ROOM_DB) score -= 8;
   if (clipRate > 0.03) score -= 22;
   else if (clipRate > 0) score -= 8;
 
@@ -343,10 +346,10 @@ function readVolume(report: VolumeReport | null, snr: number | null, clipRate: n
       ? NEAR_THE_ROOM
       : uneven
         ? volumeNote(report)
-        : snr != null && snr < 17
+        : snr != null && snr < CLEAR_OF_ROOM_DB
           ? NEAR_THE_ROOM
           : "The microphone clipped for a moment. Move back a little.";
-  const room = snr != null && snr < 17 ? ` You stayed about ${snr.toFixed(0)} dB above the room noise.` : "";
+  const room = snr != null && snr < CLEAR_OF_ROOM_DB ? ` You stayed about ${snr.toFixed(0)} dB above the room noise.` : "";
   return {
     ...base,
     score: Math.round(clamp(score, 0, 100)),

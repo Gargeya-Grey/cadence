@@ -65,7 +65,8 @@ export default function MethodPage() {
         Then Cadence compares one thing only: what the note asked you to change. Nobody speaks the same way twice, so a
         small difference is called no clear change. For volume that means less than four decibels. In tests on 40
         recorded readers, takes of 25 seconds spoken the same way were called different in about 1 of 100 pairs, and
-        takes of 12 seconds in about 10 of 100. Longer takes give a better answer. The limits for pace, pauses, and
+        takes of 12 seconds in about 10 of 100. Longer takes give a better answer. When a take clips,
+        sits close to the room noise, or is less than half as long as the other, Cadence says it cannot compare them. The limits for pace, pauses, and
         melody are estimates.
       </Section>
 
@@ -115,7 +116,7 @@ export default function MethodPage() {
       <Section title="Privacy">
         Loudness, pitch, and pauses are computed in the browser and are not uploaded by Cadence. When
         you rehearse your own words, your last two takes stay in the memory of the open page so you can listen back.
-        They are not saved or sent. They are gone when you close or reload the page, choose a drill, or start new words.
+        Cadence does not save or send them. They are gone when you close or reload the page, choose a drill, or start new words.
         The drills keep no audio. The transcript uses the speech recognizer built into the browser. In Chrome, that recognizer sends audio to
         Google’s speech service. Transcription starts off. Turn it on before a pass to have your words counted. Saved
         sessions — scores, the note, the transcript, and the words you brought — live in local storage on this device. Clear them from

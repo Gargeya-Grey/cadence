@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MeterWell } from "@/components/meter-well";
 import { OwnWordsReview } from "@/components/own-words-review";
-import { SessionReview } from "@/components/session-review";
+import { PassNotices, SessionReview } from "@/components/session-review";
 import { TranscriptText } from "@/components/transcript-text";
 import { Button } from "@/components/ui/button";
 import { useVoiceSession } from "@/hooks/use-voice-session";
@@ -15,8 +15,9 @@ export function PracticeRoom() {
   const startButton = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLElement>(null);
   const previousPhase = useRef(session.phase);
+  const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (previousPhase.current !== "ready" && session.phase === "ready") startButton.current?.focus();
+    if (previousPhase.current !== "ready" && session.phase === "ready") (box.current ?? startButton.current)?.focus();
     // On a phone the passage starts below the introduction. Bring it up to read from.
     if (previousPhase.current !== "live" && session.phase === "live" && window.matchMedia("(max-width: 1023px)").matches) {
       const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -29,7 +30,6 @@ export function PracticeRoom() {
   /** The words are fixed from the first note until the person asks for new ones, so two takes can be compared. */
   const writing = own && session.phase === "ready" && session.takes.length === 0 && !session.retryNote;
   const [needsText, setNeedsText] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
   function begin(withWords?: boolean) {
     if (own && !session.ownWords.trim()) {
       setNeedsText(true);
@@ -120,6 +120,7 @@ export function PracticeRoom() {
             targetMs={session.targetMs}
             takes={session.takes}
             heard={!session.review.insufficient}
+            notices={<PassNotices review={session.review} inputEnded={session.inputEnded} timedOut={session.timedOut} partialTranscript={session.partialTranscript} />}
             note={note}
           />
         ) : note(true)
